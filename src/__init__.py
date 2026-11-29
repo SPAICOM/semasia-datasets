@@ -9,6 +9,7 @@ from src.utils import (
     join_coco2017,
     latents_to_parquet_shards,
     load_coco2017,
+    models_done_in_splits,
     push_folder_to_hub,
     remove_matching,
 )
@@ -24,6 +25,7 @@ __all__ = [
     'push_folder_to_hub',
     'latents_to_parquet_shards',
     'collect_local_models_by_split',
+    'models_done_in_splits',
     'remove_matching',
     'LatentExtractor',
     'encoder_params_below_threshold',

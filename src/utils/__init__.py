@@ -8,7 +8,11 @@ from src.utils.huggingface import (
     push_folder_to_hub,
 )
 from src.utils.io import latents_to_parquet_shards
-from src.utils.local import collect_local_models_by_split, remove_matching
+from src.utils.local import (
+    collect_local_models_by_split,
+    models_done_in_splits,
+    remove_matching,
+)
 
 __all__ = [
     'join_coco2017',
@@ -21,5 +25,6 @@ __all__ = [
     'push_folder_to_hub',
     'latents_to_parquet_shards',
     'collect_local_models_by_split',
+    'models_done_in_splits',
     'remove_matching',
 ]

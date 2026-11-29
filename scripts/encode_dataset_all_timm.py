@@ -38,6 +38,7 @@ from src import (
     latents_to_parquet_shards,
     load_coco2017,
     load_model,
+    models_done_in_splits,
     push_folder_to_hub,
     remove_matching,
 )
@@ -144,14 +145,17 @@ def main(cfg: DictConfig) -> None:
     )
     already_loaded_models = collect_models_by_split(repo_id=repo_id)
 
-    if not cfg.hf.re_push and already_loaded_models:
-        loaded_models = set.intersection(*already_loaded_models.values())
+    # Skip a model only if it is done in ALL the splits being encoded.
+    if not cfg.hf.re_push:
+        loaded_models = models_done_in_splits(already_loaded_models, cfg.dataset.split)
     else:
         loaded_models = set()
     all_models = [m for m in all_models if m not in loaded_models]
 
-    if not cfg.re_encode and not cfg.hf.re_push and already_processed_models:
-        processed_models = set.intersection(*already_processed_models.values())
+    if not cfg.re_encode and not cfg.hf.re_push:
+        processed_models = models_done_in_splits(
+            already_processed_models, cfg.dataset.split
+        )
     else:
         processed_models = set()
     all_models = [m for m in all_models if m not in processed_models]

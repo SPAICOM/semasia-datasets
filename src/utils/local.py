@@ -51,6 +51,7 @@ data preprocessing pipelines.
 
 import shutil
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 
@@ -114,6 +115,34 @@ def collect_local_models_by_split(dataset_export_root: Path) -> dict[str, set[st
         models_by_split[split].add(model)
 
     return dict(models_by_split)
+
+
+def models_done_in_splits(
+    models_by_split: dict[str, set[str]] | None,
+    splits: Iterable[str],
+) -> set[str]:
+    """
+    Models that are already available in ALL the given splits.
+
+    A split missing from `models_by_split` counts as having no models, and the
+    splits of `models_by_split` that are not in `splits` are ignored.
+
+    Parameters
+    ----------
+    models_by_split : dict[str, set[str]] | None
+        Mapping split -> models, as returned by `collect_local_models_by_split`
+        or `collect_models_by_split`. ``None`` means nothing is available.
+    splits : Iterable[str]
+        The splits that have to be covered.
+
+    Returns
+    -------
+    set[str]
+        The models present in every one of `splits` (empty if `splits` is empty).
+    """
+    models_by_split = models_by_split or {}
+    split_models = [models_by_split.get(split, set()) for split in splits]
+    return set.intersection(*split_models) if split_models else set()
 
 
 def remove_matching(
