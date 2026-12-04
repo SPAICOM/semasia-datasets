@@ -7,6 +7,11 @@ datasets:
     - oxford-flowers
     - celeba
     - imagenet-1k
+    - coco2017
+
+# Also read the footer of every parquet file (rows and embedding length).
+footer: false
+workers: 24
 
 hf:
     namespace: spaicom-lab
