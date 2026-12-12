@@ -1,4 +1,4 @@
-"""Graph object with cached Laplacian, spectral decomposition, and structural metrics."""
+"""Graph with cached Laplacian, spectral decomposition and structural metrics."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import networkx as nx
 import numpy as np
 import scipy.sparse as sp
 
+from src.metrics.graph import compute_graph_metrics
 from src.tsp import (
     LaplacianType,
     build_knn_graph,
     compute_eigenvectors,
     compute_laplacian,
 )
-from src.metrics.graph import compute_graph_metrics
 
 GraphLayout = Literal['kamada_kawai', 'spectral']
 
@@ -111,7 +111,7 @@ class Graph:
 
     @property
     def laplacian(self) -> sp.csr_matrix | None:
-        """Cached Laplacian matrix. ``None`` until :meth:`compute_laplacian` is called."""
+        """Cached Laplacian. ``None`` until :meth:`compute_laplacian` is called."""
         return self._laplacian
 
     @property
@@ -121,12 +121,12 @@ class Graph:
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
-        """Cached eigenvalues, shape (k,). ``None`` until :meth:`compute_eigenvectors` is called."""
+        """Cached eigenvalues, shape (k,). ``None`` until ``compute_eigenvectors``."""
         return self._eigenvalues
 
     @property
     def eigenvectors(self) -> np.ndarray | None:
-        """Cached eigenvectors, shape (n_nodes, k). ``None`` until :meth:`compute_eigenvectors` is called."""
+        """Cached eigenvectors (n_nodes, k). ``None`` until ``compute_eigenvectors``."""
         return self._eigenvectors
 
     @property
@@ -138,7 +138,7 @@ class Graph:
 
     @property
     def metrics(self) -> dict | None:
-        """Cached structural metrics. ``None`` until :meth:`compute_metrics` is called."""
+        """Cached metrics. ``None`` until :meth:`compute_metrics` is called."""
         return self._metrics
 
     # ------------------------------------------------------------------
@@ -204,7 +204,13 @@ class Graph:
         self._eigenvectors = vecs
         return vals, vecs
 
-    def compute_metrics(self, eigengap_k: int = 1) -> dict:
+    def compute_metrics(
+        self,
+        eigengap_k: int = 1,
+        metrics: list[str] | None = None,
+        use_largest_component: bool = False,
+        n_jobs: int = 1,
+    ) -> dict:
         """Compute all structural graph metrics and cache them.
 
         Uses the cached Laplacian when available; computes the default
@@ -215,6 +221,13 @@ class Graph:
         eigengap_k : int
             Position at which the eigengap is measured (see
             :func:`src.metrics.graph.eigengap`).
+        metrics : list[str], optional
+            Subset of metrics to compute (all when ``None``).
+        use_largest_component : bool
+            Compute the metrics on the largest connected component (see
+            :func:`src.metrics.graph.compute_graph_metrics`).
+        n_jobs : int
+            Worker processes for the shortest-path computation.
 
         Returns
         -------
@@ -232,7 +245,12 @@ class Graph:
             self.compute_laplacian('symmetric')
 
         self._metrics = compute_graph_metrics(
-            self._adjacency, laplacian=self._laplacian, eigengap_k=eigengap_k
+            self._adjacency,
+            laplacian=self._laplacian,
+            eigengap_k=eigengap_k,
+            metrics=metrics,
+            use_largest_component=use_largest_component,
+            n_jobs=n_jobs,
         )
         return self._metrics
 

@@ -4,9 +4,38 @@ defaults:
 
 repo_id: "spaicom-lab"
 prefix: "semasia-"
-model: null # set to a specific model name to filter, or leave null to run all
+model: null # regex filter on model_name; null runs all
 splits: [train]
 seed: 42
+
+# --- Output ------------------------------------------------------------------
+# Signatures go to <output_root>/<run_name>/<dataset>__<split>__<model>.parquet.
+# Existing files are skipped, so a run can be resumed; failures are appended to
+# <output_root>/<run_name>/failed.csv and retried on the next launch.
+run_name: main
+output_root: results/graph_signatures
+
+# --- Models --------------------------------------------------------------------
+# Local copy of the registry (macro_family, latent_dim, num_parameters).
+registry: data/semasia-model-registry/semasia_model_registry.parquet
+# Keep only these macro-families; null keeps all.
+macro_families:
+    - Convolutional
+    - Vision Transformer
+    - Hybrid CNN-Transformer
+    - Hierarchical Vision Transformer
+    - MetaFormer
+# Optional CSV/parquet with a `model_name` column restricting the models.
+model_list: null
+# Only models whose embeddings are already in the local Hugging Face cache are
+# used; nothing is downloaded.
+# Folder laid out as <local_root>/<split>/<model>/part-*.parquet (e.g. data/cifar10)
+# whose embeddings take precedence over the HF cache (freshly re-encoded models).
+local_root: null
+limit: null # process at most this many models (timing tests)
+# Delete the cached embeddings of each model after use. Leave false unless the
+# disk is meant to be cleaned: it removes files of the shared Hugging Face cache.
+cleanup_cache: false
 
 graph:
     # Number of nearest neighbours per point (self excluded)
@@ -21,15 +50,29 @@ graph:
     laplacian_normalization: symmetric
     # Position at which the spectral gap is measured (λ_k - λ_{k-1})
     eigengap_k: 1
+    # Signatures to compute (see src.metrics.graph.compute_graph_metrics)
+    metrics:
+        - cycle_length
+        - mean_square_clustering
+        - wiener_index
+        - eigengap
+        - graph_diameter
+        - n_connected_components
+        - density
+    # Compute the signatures on the largest connected component
+    use_largest_component: true
+    # Worker processes for the shortest paths
+    n_jobs: 8
 
 # --- Preprocessing flags ---------------------------------------------------
+# Order: subsample -> normalize -> dim_reduction (applied to the normalized cloud).
 preprocess:
-    # Normalise each point cloud before building the graph.
     # Choices: standard | minmax | l2 | null (no normalisation)
     normalize: standard
 
-    dim_reduction: null
-    dim_reduction_components: null
+    # pca (with dim_reduction_components) or null for the raw latent dimension
+    dim_reduction: pca
+    dim_reduction_components: 50
     max_points: 10000
 
     # --- Prototype-based subsampling -------------------------------------------
