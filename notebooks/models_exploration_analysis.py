@@ -31,19 +31,16 @@ def _(REGISTRY, pl):
 @app.cell
 def _(df):
     df
-    return
 
 
 @app.cell
 def _(df, pl):
     df.filter(pl.col('latent_dim') < 200)
-    return
 
 
 @app.cell
 def _(df):
     df['family'].value_counts().sort('count', descending=True)
-    return
 
 
 @app.cell(hide_code=True)
@@ -59,7 +56,6 @@ def _(mo):
     them reflects only the well-documented minority. Pale rows indicate families
     whose metadata is largely missing.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -124,7 +120,6 @@ def _(df, pl, px):
     )
     fig_completeness.update_layout(xaxis_tickangle=-45)
     fig_completeness
-    return
 
 
 @app.cell(hide_code=True)
@@ -136,7 +131,6 @@ def _(mo):
 
     Look for **family-specific tracks**: models within the same family tend to align on a narrow diagonal as they scale up -- larger models simply widen the embedding rather than deepening the network. Outliers above the diagonal have unusually large latent dims relative to their parameter budget (efficient wide models); outliers below pack more parameters into a narrow embedding (deep but thin architectures).
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -173,8 +167,8 @@ def _(df, pl):
 def _(OUT, df, pl):
     import matplotlib.patches as mpatches
     import matplotlib.pyplot as plt
-    import matplotlib.ticker as ticker
     import numpy as np
+    from matplotlib import ticker
 
     # ── Reproducible style close to NeurIPS/ICML papers ──────────────────────────
     plt.rcParams.update(
@@ -224,7 +218,7 @@ def _(OUT, df, pl):
     color_map = {f: palette(i) for i, f in enumerate(top_families)}
 
     # ── Figure: NeurIPS single-col width = 5.5 in ────────────────────────────────
-    fig, ax = plt.subplots(figsize=(5.5, 4.5))
+    _fig, ax = plt.subplots(figsize=(5.5, 4.5))
 
     # 1. Background "other" points — drawn first so they sit below everything
     ax.scatter(
@@ -304,7 +298,6 @@ def _(mo):
 
     Tall bars indicate families with broad size coverage; uniform bars indicate families that mostly ship one size. Families dominated by a single tier (e.g. all Base) may reflect a research focus rather than a production lineup.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -327,7 +320,6 @@ def _(df, px):
     )
     fig_family_size.update_layout(xaxis_tickangle=-45)
     fig_family_size
-    return
 
 
 @app.cell(hide_code=True)
@@ -339,7 +331,6 @@ def _(mo):
 
     The bars show how many models fall in each macro-family, split by paradigm. A macro-family dominated by one paradigm means that comparing it against the others also compares training recipes. Models with a null `macro_family` are shown as `unknown`.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -366,7 +357,6 @@ def _(df, pl, px):
     )
     fig_macro_paradigm.update_layout(xaxis_tickangle=-30)
     fig_macro_paradigm
-    return
 
 
 @app.cell(hide_code=True)
@@ -378,7 +368,6 @@ def _(mo):
 
     Dark columns reveal datasets used across many methods (e.g. ImageNet-21k is method-agnostic). Dark rows reveal methods that pull from many datasets. Isolated bright cells indicate niche pairings that only one research group has explored.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -406,7 +395,6 @@ def _(df, pl, px):
     )
     fig_heatmap.update_layout(xaxis_tickangle=-45)
     fig_heatmap
-    return
 
 
 @app.cell(hide_code=True)
@@ -418,7 +406,6 @@ def _(mo):
 
     Most flags are rare -- the registry is dominated by standard architectures. `is_distilled` and `is_gap` are the most common exceptions. Very low bars (< 1%) indicate niche techniques present in only a handful of models, which can make their effect hard to study in isolation.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -443,7 +430,6 @@ def _(df, pl, px):
     )
     fig_flags.update_coloraxes(showscale=False)
     fig_flags
-    return
 
 
 @app.cell(hide_code=True)
@@ -459,7 +445,6 @@ def _(mo):
     Clusters of correlated flags reveal implicit "flag bundles" -- sub-styles
     that travel together as a package rather than being set independently.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -483,7 +468,6 @@ def _(df, pl, px):
     )
     fig_flag_corr.update_layout(coloraxis_colorbar_title='r')
     fig_flag_corr
-    return
 
 
 @app.cell(hide_code=True)
@@ -499,7 +483,6 @@ def _(mo):
     distributions overlap heavily use distillation for reasons other than size
     reduction (e.g. knowledge transfer at the same scale).
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -543,7 +526,6 @@ def _(df, pl, px):
     )
     fig_distilled.update_layout(legend_title='')
     fig_distilled
-    return
 
 
 @app.cell(hide_code=True)
@@ -555,7 +537,6 @@ def _(mo):
 
     Wide violins mean a family ships models across a broad size range. Narrow violins indicate a family concentrates around one scale. The median line inside the box reveals whether a family skews toward small or large models -- useful for understanding where the bulk of published work sits.
     """)
-    return
 
 
 @app.cell
@@ -581,7 +562,6 @@ def _(df, np, pl, px):
     fig_violin.update_layout(xaxis_tickangle=-45, showlegend=False)
     fig_violin
     fig_violin.show()
-    return
 
 
 @app.cell(hide_code=True)
@@ -763,7 +743,6 @@ def _(OUT, df, np, pl, plt):
         plt.show()
 
     parameter_count_distribution_by_family()
-    return
 
 
 @app.cell(hide_code=True)
@@ -775,7 +754,6 @@ def _(mo):
 
     Points **above** the diagonal were fine-tuned at a higher resolution than they were pretrained -- a common trick to boost performance on high-resolution benchmarks. Points **on** the diagonal were evaluated at the same resolution they were trained at. Points **below** are rare and indicate downsampling at fine-tune time.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -811,7 +789,6 @@ def _(df, pl, px):
         line=dict(color='gray', dash='dash'),
     )
     fig_res
-    return
 
 
 @app.cell(hide_code=True)
@@ -823,7 +800,6 @@ def _(mo):
 
     The strong positive correlation between `log(params)` and `log(latent)` confirms the power-law scaling visible in the scatter above -- bigger models consistently have wider embeddings. `patch_size` and `input_resolution` are weakly correlated with the others because they apply only to ViT-style models and are absent for the majority.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -864,7 +840,6 @@ def _(df, mo, np, pl, px):
     )
     fig_corr.update_layout(coloraxis_colorbar_title='r')
     mo.ui.plotly(fig_corr)
-    return
 
 
 @app.cell(hide_code=True)
@@ -876,7 +851,6 @@ def _(mo):
 
     Families that produce a tight bundle of near-parallel lines have a consistent internal design language. Families with crossing or diverging lines mix design choices -- for example, using multiple patch sizes or input resolutions within the same family. Only models with all four features recorded are included, so ViT-style families dominate this view.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -933,7 +907,6 @@ def _(df, pl, px):
         colorbar_title='Family',
     )
     fig_par
-    return
 
 
 @app.cell(hide_code=True)
@@ -951,7 +924,6 @@ def _(mo):
     have both codes recorded, so this reflects the most structurally
     documented subset of the registry.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -984,7 +956,6 @@ def _(df, pl, px):
     )
     fig_dw.update_layout(legend_title='Family')
     fig_dw
-    return
 
 
 @app.cell(hide_code=True)
@@ -996,7 +967,6 @@ def _(mo):
 
     This reveals how concentrated model production is: a few organisations (Meta, timm recipes, SAIL) account for a disproportionate share of the registry. It also shows which families are the exclusive output of one lab vs. which have been reproduced or extended by multiple groups.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1807,9 +1777,8 @@ def _(OUT, tree_df):
             o: tuple(hue[o]) for o in orgs
         }  # the figure and the colour of every organisation (reused by the Sankey)
 
-    fig_packed, org_hue = _()
+    fig_packed, _org_hue = _()
     fig_packed
-    return
 
 
 @app.cell(hide_code=True)
@@ -2275,7 +2244,6 @@ def _(OUT, df, pl):
         return fig
 
     _()
-    return
 
 
 @app.cell(hide_code=True)
@@ -2416,12 +2384,11 @@ def _(OUT, df, pl):
                     str(OUT / f'pretrain_sankey.{ext}'), scale=3 if ext == 'png' else 1
                 )
             print('Saved: pretrain_sankey.html / .pdf / .png')
-        except Exception as e:  # kaleido needs a Chrome
+        except Exception as e:  # kaleido needs a Chrome  # noqa: BLE001
             print('Saved: pretrain_sankey.html only;', type(e).__name__, str(e)[:120])
         return fig
 
     _()
-    return
 
 
 @app.cell(hide_code=True)
@@ -2682,7 +2649,6 @@ def _(OUT, df, pl):
 
     fig_tm_ft = _()
     fig_tm_ft
-    return
 
 
 @app.cell(hide_code=True)
@@ -3082,7 +3048,6 @@ def _(OUT, df, pl):
 
     fig_circ_ft = _()
     fig_circ_ft
-    return
 
 
 @app.cell(hide_code=True)
@@ -3110,7 +3075,6 @@ def _(OUT):
     _plt.axis('off')
     print('Saved: who_trained_what_and_finetuning_circles.{png,pdf}', _canvas.size)
     fig_side
-    return
 
 
 @app.cell(hide_code=True)
@@ -3284,7 +3248,7 @@ def _(OUT, df, pl):
                     scale=3 if ext == 'png' else 1,
                 )
             print('Saved: pretrain_sankey_tasks.html / .pdf / .png')
-        except Exception as e:  # kaleido needs a Chrome
+        except Exception as e:  # kaleido needs a Chrome  # noqa: BLE001
             print(
                 'Saved: pretrain_sankey_tasks.html only;',
                 type(e).__name__,
@@ -3294,7 +3258,6 @@ def _(OUT, df, pl):
 
     fig_sankey = _()
     fig_sankey
-    return
 
 
 @app.cell(hide_code=True)
@@ -3315,8 +3278,8 @@ def _(OUT, df):
 
         import matplotlib.patches as mpatches
         import matplotlib.pyplot as plt
-        import matplotlib.ticker as ticker
         import numpy as np
+        from matplotlib import ticker
 
         # ── Global style (NeurIPS/ICML) ───────────────────────────────────────────────
         plt.rcParams.update(
@@ -3579,7 +3542,6 @@ def _(OUT, df):
         return plt.show()
 
     _family_plot()
-    return
 
 
 @app.cell(hide_code=True)
@@ -3600,8 +3562,8 @@ def _(OUT, df):
 
         import matplotlib.patches as mpatches
         import matplotlib.pyplot as plt
-        import matplotlib.ticker as ticker
         import numpy as np
+        from matplotlib import ticker
 
         # ── Global style (NeurIPS/ICML) ───────────────────────────────────────────────
         plt.rcParams.update(
@@ -3853,7 +3815,6 @@ def _(OUT, df):
         return plt.show()
 
     _macrofamily_plot()
-    return
 
 
 @app.cell(hide_code=True)
@@ -3879,8 +3840,8 @@ def _(OUT, df):
 
         import matplotlib.patches as mpatches
         import matplotlib.pyplot as plt
-        import matplotlib.ticker as ticker
         import numpy as np
+        from matplotlib import ticker
 
         # ── Global style (NeurIPS/ICML) ───────────────────────────────────────────────
         plt.rcParams.update(
@@ -4290,7 +4251,6 @@ def _(OUT, df):
         return plt.show()
 
     _combined_2x3_plot()
-    return
 
 
 @app.cell(hide_code=True)
@@ -4302,7 +4262,6 @@ def _(mo):
 
     Steep lines mean a family adds many parameters for a small gain in embedding width -- depth-heavy scaling. Shallow lines mean the family grows primarily by widening the embedding. Gaps between points on a line indicate discrete size jumps with no intermediate models published. The log-log version below reveals whether the relationship is a clean power law.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4348,7 +4307,6 @@ def _(mo):
 
     Families whose lines are straight and parallel share the same scaling exponent -- they grow in the same way, just at different scales. Families with curved or kinked lines change their scaling strategy across size tiers, e.g. growing depth early then switching to width for the largest variants.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4372,7 +4330,6 @@ def _(px, scale_df):
     )
     fig_scale_loglog.update_traces(marker_size=4, line_width=1.5, opacity=0.8)
     fig_scale_loglog
-    return
 
 
 @app.cell(hide_code=True)
@@ -4384,7 +4341,6 @@ def _(mo):
 
     Methods in the **top-right** are both large-scale and broadly adopted across architectures. Methods in the **bottom-left** are niche: small models trained by one or two groups. Large bubbles low on the y-axis indicate prolific but family-specific methods -- a single lab producing many variants without the technique spreading elsewhere.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4423,7 +4379,6 @@ def _(df, pl, px):
     )
     fig_method.update_traces(marker_sizemin=6)
     fig_method
-    return
 
 
 @app.cell(hide_code=True)
@@ -4441,7 +4396,6 @@ def _(mo):
     (AugReg is definitional; NoisyStudent implies semi-supervised training)
     confirms the field is sparsely but non-randomly populated.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4469,7 +4423,6 @@ def _(df, pl, px):
     )
     fig_aug.update_layout(xaxis_tickangle=-20, legend_title='Pretrain Method')
     fig_aug
-    return
 
 
 @app.cell(hide_code=True)
@@ -4481,7 +4434,6 @@ def _(mo):
 
     The dominance of a few datasets (ImageNet-1k, ImageNet-21k) reflects both their historical centrality and the tendency for new architectures to benchmark on familiar ground. The long tail of single-model datasets shows the diversity of specialised pretraining setups that exist outside the mainstream.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4511,7 +4463,6 @@ def _(df, px):
         coloraxis_showscale=False,
     )
     fig_pretrain_counts
-    return
 
 
 @app.cell(hide_code=True)
@@ -4530,7 +4481,6 @@ def _(mo):
     fundamentally different training regimes (e.g. CLIP trains for far fewer
     epochs than supervised recipes on ImageNet).
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4570,7 +4520,6 @@ def _(df, pl, px):
     )
     fig_epochs.update_traces(marker_size=8)
     fig_epochs
-    return
 
 
 @app.cell(hide_code=True)
@@ -4588,7 +4537,6 @@ def _(mo):
 
     Nodes that appear close together share similar architecture, pretraining method, and capability flags -- not just parameter count.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4650,7 +4598,6 @@ def _(mo):
 
     Null values in categoricals become an `"unknown"` category. All 37 dimensions are then z-scored with `StandardScaler` so no single feature dominates the distance calculation.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4690,7 +4637,6 @@ def _(mo):
 
     The resulting graph has **5,856 edges** across **77 connected components**; the largest cluster contains 500 models, mostly within the same family.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4723,7 +4669,6 @@ def _(mo):
 
     The k-NN edges are drawn on top of the UMAP embedding, so tightly clustered nodes with many edges represent strongly cohesive model families.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4782,7 +4727,6 @@ def _(G, G_meta, G_pos, px):
         legend_title='Family',
     )
     fig_graph
-    return
 
 
 @app.cell(hide_code=True)
@@ -4806,7 +4750,6 @@ def _(mo):
     - **Tight clumps** with many dark edges are families where models differ only in scale, not in design choices.
     - **Thin bridges** connecting two clumps are models that happen to share one strong feature (e.g. same pretraining method) despite coming from different families.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -4918,7 +4861,6 @@ def _(G, G_meta, px):
         legend_title='Family',
     )
     fig_knn
-    return
 
 
 if __name__ == '__main__':

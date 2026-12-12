@@ -57,6 +57,6 @@ def compute_persistence_diagram(
 
 
 __all__ = [
-    'compute_persistence_diagram',
     'SimplicialFilter',
+    'compute_persistence_diagram',
 ]

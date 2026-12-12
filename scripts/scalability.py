@@ -209,7 +209,9 @@ def step_footers(c: Ctx) -> None:
                     'created_by': m.created_by,
                     'err': None,
                 }
-            except Exception as e:  # HTTP 429: wait for the rate-limit window
+            except (
+                Exception
+            ) as e:  # HTTP 429: wait for the rate-limit window  # noqa: BLE001
                 err = repr(e)[:200]
                 time.sleep(5 * 2**k)
         return {
@@ -331,7 +333,7 @@ def step_flops(c: Ctx) -> None:
             try:
                 res = count(name, dev)
                 break
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 err = f'{dev}: {type(e).__name__}: {str(e)[:200]}'
         row = dict(r) | {'parameters_registry': r['num_parameters']}
         del row['num_parameters']
@@ -462,7 +464,7 @@ def step_throughput(c: Ctx) -> None:
             )
         except torch.OutOfMemoryError as e:
             row['error'] = 'OOM: ' + str(e)[:120]
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             row['error'] = f'{type(e).__name__}: {str(e)[:160]}'
         m = x = None
         gc.collect()
@@ -525,7 +527,7 @@ def step_dataloader(c: Ctx) -> None:
                 else load_dataset(b.hf, split=b.hf_split)
             )
             sub = ds.select(range(min(dc.max_images, len(ds))))[b.image_column]
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             rows.append(
                 {
                     'dataset': k,
@@ -575,7 +577,7 @@ def step_traces(c: Ctx) -> None:
             try:
                 cs = api.list_repo_commits(c.repo(n), repo_type='dataset')
                 break
-            except Exception as e:  # 429: wait for the 5-minute window
+            except Exception as e:  # 429: wait for the 5-minute window  # noqa: BLE001
                 print('retry', n, str(e)[:60], flush=True)
                 time.sleep(120)
         rows.extend(
@@ -635,7 +637,7 @@ def step_traces(c: Ctx) -> None:
                         )
                     )
         end = dt.datetime.fromtimestamp(os.path.getmtime(log))
-        g = lambda k: (re.search(k + r': (\S+)', cf) or [None, None])[1]  # noqa: E731
+        g = lambda k, cf=cf: (re.search(k + r': (\S+)', cf) or [None, None])[1]  # noqa: E731
         dsname = re.search(r'dataset:\n  name: (\S+)', cf).group(1)
         for i, (t0, mdl) in enumerate(starts):
             t1 = starts[i + 1][0] if i + 1 < len(starts) else end

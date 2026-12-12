@@ -41,7 +41,6 @@ def latents_to_parquet_shards(
 
     for i, shard in enumerate(df.iter_slices(max_rows_per_shard)):
         shard.write_parquet(export_path / f'part-{i:05d}.parquet')
-    return None
 
 
 if __name__ == '__main__':

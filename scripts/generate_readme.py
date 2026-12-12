@@ -34,7 +34,7 @@ def main(cfg: DictConfig) -> None:
     cfg : DictConfig
         Hydra configuration containing dataset, HuggingFace, and other settings.
     """
-    current: Path = Path('.').resolve()
+    current: Path = Path.cwd()
     exports_root: Path = current / 'data'
     exports_root.mkdir(exist_ok=True, parents=True)
 

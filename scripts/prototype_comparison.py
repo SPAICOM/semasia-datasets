@@ -99,7 +99,7 @@ def _save_plotly(fig, path: Path) -> Path:
     try:
         fig.write_image(path.with_suffix('.pdf'))
         return path.with_suffix('.pdf')
-    except Exception:
+    except Exception:  # noqa: BLE001
         html_path = path.with_suffix('.html')
         fig.write_html(html_path)
         return html_path
@@ -159,7 +159,7 @@ def main(cfg: DictConfig) -> None:
         try:
             ds_img = load_dataset(base_hf_id, split=split)
             img_datasets.append((ds_img, img_col))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(
                 f'  [WARN] Could not load {base_hf_id}: {exc} — images will be skipped'
             )

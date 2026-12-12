@@ -60,13 +60,18 @@ def main(cfg: DictConfig) -> None:
 
     for model in tqdm(models):
         for split in DATASET_SPLITS[dataset_id]:
-
             if split not in cfg.splits:
                 continue
 
-            out_path = RESULTS / f'{cfg.repo_id}__{cfg.prefix}{dataset_id}__{split}__{model}.parquet'
+            out_path = (
+                RESULTS
+                / f'{cfg.repo_id}__{cfg.prefix}{dataset_id}__{split}__{model}.parquet'
+            )
             if out_path.exists():
-                print(f"Skipping model '{model}', split '{split}': signature already exists")
+                print(
+                    f"Skipping model '{model}', split '{split}': "
+                    'signature already exists'
+                )
                 continue
 
             temp: dict[str, any] = {
@@ -92,11 +97,15 @@ def main(cfg: DictConfig) -> None:
 
                 ls = LatentSpace(latent, extras=extras, seed=cfg.seed)
 
-                if (cfg.preprocess.max_points > 0) and (ls.n_points > cfg.preprocess.max_points):
-                    ls = ls.subsample(n_points=cfg.preprocess.max_points,
-                                      compute_prototypes=cfg.preprocess.prototypes.enable,
-                                      n_samples=cfg.preprocess.prototypes.n_samples,
-                                      seed=cfg.seed,)
+                if (cfg.preprocess.max_points > 0) and (
+                    ls.n_points > cfg.preprocess.max_points
+                ):
+                    ls = ls.subsample(
+                        n_points=cfg.preprocess.max_points,
+                        compute_prototypes=cfg.preprocess.prototypes.enable,
+                        n_samples=cfg.preprocess.prototypes.n_samples,
+                        seed=cfg.seed,
+                    )
 
                 if cfg.preprocess.normalize is not None:
                     latent_processed = ls.normalize(cfg.preprocess.normalize)
@@ -124,7 +133,7 @@ def main(cfg: DictConfig) -> None:
                 remove_matching('~/.cache/huggingface/datasets/', f'{cache_pattern}*')
                 remove_matching('~/.cache/huggingface/hub/', hub_pattern)
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(f"Error processing model '{model}', split '{split}': {e}")
 
 

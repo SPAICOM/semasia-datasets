@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-PROJECT_ROOT = Path().resolve().parent
+PROJECT_ROOT = Path.cwd().parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import matplotlib.pyplot as plt

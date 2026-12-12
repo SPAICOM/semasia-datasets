@@ -115,7 +115,7 @@ def _save_plotly(fig, path: Path) -> Path:
     try:
         fig.write_image(path.with_suffix('.pdf'))
         return path.with_suffix('.pdf')
-    except Exception:
+    except Exception:  # noqa: BLE001
         html_path = path.with_suffix('.html')
         fig.write_html(html_path)
         return html_path

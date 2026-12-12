@@ -1,4 +1,4 @@
-""""""
+"""Helpers to call and inspect timm models."""
 
 import timm
 import torch
@@ -96,8 +96,8 @@ def encoder_params_below_threshold(model_name: str, threshold: int) -> bool:
 
 
 def main() -> None:
-    """"""
-    return None
+    """Placeholder entry point."""
+    return
 
 
 if __name__ == '__main__':

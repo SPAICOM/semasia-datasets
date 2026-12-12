@@ -258,7 +258,6 @@ def _(mo):
     <p>🤗 <a href="https://huggingface.co/collections/spaicom-lab/semasia" target="_blank"><code>huggingface.co/collections/spaicom-lab/semasia</code></a> &nbsp;&nbsp;|&nbsp;&nbsp; 🐙 <a href="https://github.com/SPAICOM/semasia-datasets" target="_blank"><code>SPAICOM/semasia-datasets</code></a> &nbsp;&nbsp;|&nbsp;&nbsp; 📄 <a href="https://arxiv.org/abs/2605.09485" target="_blank">arXiv:2605.09485</a></p>
     </div>
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -306,7 +305,6 @@ def _(mo):
     """),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -340,7 +338,6 @@ def _(mo):
 
     Covered architectures span ConvNets (ResNet, EfficientNet, ConvNeXt), Vision Transformers (ViT, DeiT, Swin, AiMv2), hybrid architectures, and self-supervised backbones.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -365,7 +362,6 @@ def _(mo):
 
     Latents are extracted at the **last layer before the classification head** — the *semantic bottleneck*: rich enough to carry full semantic content, not yet collapsed onto the discrete label space.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -445,7 +441,6 @@ def _(mo):
     Z_b = aligned["embedding_b"].to_numpy()  # (N, d_b)
     ```
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -456,7 +451,6 @@ def _(mo):
 
     Load latent representations from a chosen model and benchmark, project them to 2D with **PCA / t-SNE / UMAP**, and select points to inspect the original images. A **parallel coordinates** view lets you brush along principal axes to reveal hierarchical semantic structure.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -472,20 +466,18 @@ def _(mo):
         ),
         kind='info',
     )
-    return
 
 
 @app.cell(hide_code=True)
 def _():
     None
-    return
 
 
 @app.cell(hide_code=True)
 def _(HF_REPO, mo):
-    import os as _os
     from collections import defaultdict
     from pathlib import PurePosixPath
+
     from huggingface_hub import HfApi
 
     def collect_models_by_split(repo_id: str) -> dict[str, set[str]]:
@@ -586,7 +578,6 @@ def _(
             l_deselect_ui,
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -688,7 +679,7 @@ def _(DATASET_CONFIGS: dict, l_selected_datasets, l_split_uis: dict, mo):
             try:
                 _uri = _orig_parquet_glob(_orig_repo, _orig_split)
                 _df = _pl_orig.scan_parquet(_uri).limit(1600).collect()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 _fallback = 'test' if _orig_split != 'test' else 'validation'
                 _uri = _orig_parquet_glob(_orig_repo, _fallback)
                 _df = _pl_orig.scan_parquet(_uri).limit(1600).collect()
@@ -878,7 +869,6 @@ def _(
             mo.image(_buf.getvalue()),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -1084,7 +1074,6 @@ def _(
             mo.image(_buf_pc.getvalue()),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -1106,7 +1095,6 @@ def _(mo):
 
     > **Note.** In semantic communication a full semantic alignment pipeline would prepend a **pre-whitening** step — standardising each space to zero mean and unit covariance before frame construction — to remove scale and correlation biases. This demo omits pre-whitening to keep the exposition focused on the alignment mechanism itself.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1120,7 +1108,6 @@ def _(mo):
         ),
         kind='info',
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -1221,7 +1208,6 @@ def _(
 
     align_X_a = np.array(_df_a['embedding'].to_list(), dtype=np.float32)
     align_X_b = np.array(_df_b['embedding'].to_list(), dtype=np.float32)
-    align_true_labels = [int(x) for x in _df_a['label'].to_list()]
 
     mo.callout(
         mo.md(
@@ -1234,8 +1220,8 @@ def _(
 
 @app.cell(hide_code=True)
 def _(align_X_a, align_X_b, align_n_proto_ui, mo, np):
-    from sklearn.cluster import KMeans as _KMeans_align
     from scipy.optimize import linear_sum_assignment as _lsa_align
+    from sklearn.cluster import KMeans as _KMeans_align
 
     _k = align_n_proto_ui.value
 
@@ -1284,7 +1270,6 @@ def _(align_X_a, align_X_b, align_n_proto_ui, mo, np):
 
     # Permute cluster labels for B
     _inv_perm = np.argsort(align_perm)
-    align_cluster_b_matched = _inv_perm[align_cluster_b]
 
     # MSE before and after alignment
     align_jaccard_matrix = _J
@@ -1364,7 +1349,6 @@ def _(
             _caption,
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -1377,9 +1361,9 @@ def _(
     align_n_proto_ui,
     mo,
 ):
-    from sklearn.decomposition import PCA as _PCA_align
     import plotly.graph_objects as _go_align2
     from plotly.subplots import make_subplots as _make_subplots_align
+    from sklearn.decomposition import PCA as _PCA_align
 
     _k = align_n_proto_ui.value
     _model_a_name = align_model_a_ui.value
@@ -1447,7 +1431,6 @@ def _(
     _fig_scatter.update_yaxes(showticklabels=False, showgrid=False, zeroline=False)
 
     mo.ui.plotly(_fig_scatter)
-    return
 
 
 if __name__ == '__main__':

@@ -168,7 +168,7 @@ def main(cfg: DictConfig) -> None:
                 path = PurePosixPath(entry.path)
                 if path.suffix == '.parquet' and len(path.parts) == 3:
                     files[path.parts[0]][path.parts[1]][entry.path] = entry.size
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f'[ERROR] {repo_id}: {e}')
             continue
 

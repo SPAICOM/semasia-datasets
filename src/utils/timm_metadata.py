@@ -1722,14 +1722,14 @@ def get_latent_dim(model_name: str) -> int | None:
 
         try:
             model, on_meta = build(True), True
-        except Exception:
+        except Exception:  # noqa: BLE001
             model, on_meta = build(False), False
 
         attr_dim = None
         for attr in ('head_hidden_size', 'num_features'):
             try:
                 attr_dim = _positive_int(getattr(model, attr, None))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 attr_dim = None
             if attr_dim is not None:
                 break
@@ -1744,14 +1744,14 @@ def get_latent_dim(model_name: str) -> int | None:
         fwd_dim = None
         try:
             fwd_dim = forward_dim(model, 'meta' if on_meta else 'cpu')
-        except Exception:
+        except Exception:  # noqa: BLE001
             if on_meta:  # some models need real tensors for the forward pass
                 try:
                     fwd_dim = forward_dim(build(False), 'cpu')
-                except Exception:
+                except Exception:  # noqa: BLE001
                     fwd_dim = None
         return fwd_dim if fwd_dim is not None else attr_dim
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning("timm could not instantiate '%s': %s", model_name, exc)
         return None
 
@@ -1775,11 +1775,11 @@ def _get_timm_info(model_name: str) -> tuple[int | None, int | None]:
         try:
             with torch.device('meta'):
                 model = timm.create_model(model_name, pretrained=False)
-        except Exception:
+        except Exception:  # noqa: BLE001
             model = timm.create_model(model_name, pretrained=False)
         num_params = sum(p.numel() for p in model.parameters())
         return num_params, get_latent_dim(model_name)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning("timm could not instantiate '%s': %s", model_name, exc)
         return None, None
 
@@ -2099,7 +2099,7 @@ def _hub_repo_is_public(api, repo_id: str, retries: int = 8) -> bool:
                 time.sleep(min(5 * 2**k, 120))
                 continue
             return False
-        except Exception:
+        except Exception:  # noqa: BLE001
             time.sleep(min(5 * 2**k, 120))
             continue
         return not getattr(info, 'private', False)
@@ -2220,7 +2220,7 @@ def get_model_metadata(model_name: str, use_timm: bool = True) -> dict:
             pretrain_fields['pretrain_method'] = 'DINOv2'
         elif 'dinov3' in model_variant.lower():
             pretrain_fields['pretrain_method'] = 'DINOv3'
-        elif 'dino' in model_variant.lower() and 'dinov' not in model_variant.lower():  # noqa: E501
+        elif 'dino' in model_variant.lower() and 'dinov' not in model_variant.lower():
             pretrain_fields['pretrain_method'] = 'DINO'
 
     # 4. Size inference for families that use short suffixes SIZE_RULES can't

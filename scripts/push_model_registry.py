@@ -210,7 +210,7 @@ def main() -> None:
                 try:
                     meta = get_model_metadata(model_name)
                     batch.append(meta)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     failed.append(model_name)
                     save_failed_models(failed_path, failed)
 

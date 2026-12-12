@@ -8,10 +8,11 @@ import numpy as np
 from scipy.spatial.distance import cdist
 
 from src.objects.latent import LatentSpace
-from src.objects.anchor import AnchorStrategy
 
 if TYPE_CHECKING:
     from sklearn.base import ClusterMixin
+
+    from src.objects.anchor import AnchorStrategy
     from src.tsp import LaplacianType
 
 AlignmentMethod = Literal['relative', 'cca', 'graph', 'ot']
@@ -307,9 +308,12 @@ class AlignmentProblem:
                 f'space_b has {self.space_b.n_points}.'
             )
 
-        knn_kwargs = dict(
-            k=k_neighbors, metric=metric, weighted=weighted, mutual=mutual
-        )
+        knn_kwargs = {
+            'k': k_neighbors,
+            'metric': metric,
+            'weighted': weighted,
+            'mutual': mutual,
+        }
 
         graph_a = Graph.from_point_cloud(self.space_a.latent, **knn_kwargs)
         graph_b = Graph.from_point_cloud(self.space_b.latent, **knn_kwargs)
@@ -416,4 +420,4 @@ class AlignmentProblem:
         return aligned_a, aligned_b
 
 
-__all__ = ['AlignmentProblem', 'AlignmentMethod', 'RelativeMode']
+__all__ = ['AlignmentMethod', 'AlignmentProblem', 'RelativeMode']

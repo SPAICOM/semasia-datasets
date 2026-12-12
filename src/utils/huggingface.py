@@ -121,7 +121,7 @@ def push_folder_to_hub(
 
     print(f'[OK] Synced dataset https://huggingface.co/datasets/{repo_id} ')
 
-    return None
+    return
 
 
 def collect_unloaded_parquet_files(
@@ -431,8 +431,10 @@ def generate_readme_with_configs(
             '    import polars as pl',
             '',
             '    df = pl.read_parquet(',
-            f'        "hf://datasets/{repo_id}/{example_split}/'
-            f'{example_model}/*.parquet"',
+            (
+                f'        "hf://datasets/{repo_id}/{example_split}/'
+                f'{example_model}/*.parquet"'
+            ),
             '    )',
             '',
             '    embeddings = df["embedding"].to_numpy()  # shape (N, d)',
@@ -469,10 +471,14 @@ def generate_readme_with_configs(
             '    | Field | Description |',
             '    |-------|-------------|',
             f'    | `id` | {id_cell} |',
-            '    | `model_name` | `timm` model that produced this '
-            "row's embedding (constant within a config). |",
-            '    | `embedding` | Precomputed latent representation '
-            f'extracted by the model {embedding_dim_note} |',
+            (
+                '    | `model_name` | `timm` model that produced this '
+                "row's embedding (constant within a config). |"
+            ),
+            (
+                '    | `embedding` | Precomputed latent representation '
+                f'extracted by the model {embedding_dim_note} |'
+            ),
         ]
         + [
             f'    | `{field}` | '
@@ -639,15 +645,19 @@ _MODEL_REGISTRY_FIELDS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             (
                 'model_name',
-                'Full `timm` model identifier, e.g., `vit_large_patch14_clip_224.openai_ft_in1k`. '
-                'Primary key, joined with the `model_name` column of every SEMASIA dataset.',
+                (
+                    'Full `timm` model identifier, e.g., `vit_large_patch14_clip_224.openai_ft_in1k`. '
+                    'Primary key, joined with the `model_name` column of every SEMASIA dataset.'
+                ),
             ),
             (
                 'hf_url',
-                'URL of the model page on the Hugging Face Hub '
-                '(`https://huggingface.co/<hf_hub_id>`), with `hf_hub_id` read from '
-                'the `timm` pretrained config; null if the model has no Hub '
-                'repository or it is not reachable.',
+                (
+                    'URL of the model page on the Hugging Face Hub '
+                    '(`https://huggingface.co/<hf_hub_id>`), with `hf_hub_id` read from '
+                    'the `timm` pretrained config; null if the model has no Hub '
+                    'repository or it is not reachable.'
+                ),
             ),
         ],
     ),
@@ -660,8 +670,10 @@ _MODEL_REGISTRY_FIELDS: list[tuple[str, list[tuple[str, str]]]] = [
             ),
             (
                 'macro_family',
-                'Coarse architectural category: Convolutional, Vision Transformer, '
-                'Hybrid CNN-Transformer, Hierarchical Vision Transformer, MetaFormer, MLP, State Space Model.',
+                (
+                    'Coarse architectural category: Convolutional, Vision Transformer, '
+                    'Hybrid CNN-Transformer, Hierarchical Vision Transformer, MetaFormer, MLP, State Space Model.'
+                ),
             ),
             (
                 'model_version',
@@ -752,10 +764,12 @@ _MODEL_REGISTRY_FIELDS: list[tuple[str, list[tuple[str, str]]]] = [
             ),
             (
                 'pretrain_dataset',
-                'List of the pretraining corpora, one element for most models and '
-                'several for models pretrained on a mixture (for example '
-                '["DFN-2B", "COYO", "HQITP"]); ["Undocumented"] if the corpus is '
-                'not documented. The order of the elements has no meaning.',
+                (
+                    'List of the pretraining corpora, one element for most models and '
+                    'several for models pretrained on a mixture (for example '
+                    '["DFN-2B", "COYO", "HQITP"]); ["Undocumented"] if the corpus is '
+                    'not documented. The order of the elements has no meaning.'
+                ),
             ),
             ('pretrain_dataset_size', 'Corpus size when ambiguous: 400M, s39b, 2.1T.'),
             (
@@ -772,10 +786,12 @@ _MODEL_REGISTRY_FIELDS: list[tuple[str, list[tuple[str, str]]]] = [
             ),
             (
                 'pretrain_ft',
-                'Ordered list of the datasets of the fine-tuning stages, first stage '
-                'first, for example [ImageNet-22K, ImageNet-1K]; null if the model '
-                'was not fine-tuned. The pretraining corpora are in '
-                '`pretrain_dataset`.',
+                (
+                    'Ordered list of the datasets of the fine-tuning stages, first stage '
+                    'first, for example [ImageNet-22K, ImageNet-1K]; null if the model '
+                    'was not fine-tuned. The pretraining corpora are in '
+                    '`pretrain_dataset`.'
+                ),
             ),
             ('pretrain_resolution', 'Input resolution at pretraining.'),
             ('pretrain_ft_resolution', 'Input resolution at fine-tuning.'),

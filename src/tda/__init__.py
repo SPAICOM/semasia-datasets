@@ -34,19 +34,19 @@ from .persistence import (
 from .signature import compute_tda_features
 
 __all__ = [
-    'compute_tda_features',
-    'compute_persistence_diagram',
     'TDA_KEYS',
-    'SimplicialFilter',
     'DistanceType',
-    'compute_diagram_entropy',
-    'compute_persistence_image',
-    'compute_betti_curve',
-    'bottleneck_distance',
-    'wasserstein_distance',
-    'hausdorff_distance',
+    'SimplicialFilter',
     'betti_curve_distance',
+    'bottleneck_distance',
+    'compute_betti_curve',
+    'compute_diagram_entropy',
     'compute_distance',
+    'compute_persistence_diagram',
+    'compute_persistence_image',
+    'compute_tda_features',
+    'hausdorff_distance',
+    'wasserstein_distance',
 ]
 
 # Type aliases (canonical source is LatentSpace in src/objects)

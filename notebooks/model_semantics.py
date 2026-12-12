@@ -34,22 +34,6 @@ def _():
         'oxford-flowers',
     ]
 
-    DISCRETE_COLORS = [
-        '#636EFA',
-        '#EF553B',
-        '#00CC96',
-        '#AB63FA',
-        '#FFA15A',
-        '#19D3F3',
-        '#FF6692',
-        '#B6E880',
-        '#FF97FF',
-        '#FECB52',
-        '#72B7B2',
-        '#E45756',
-        '#54A24B',
-    ]
-
     _configs_dir = _root / 'configs' / 'hydra' / 'dataset'
     DATASET_CONFIGS: dict = {}
     for _p in sorted(_configs_dir.glob('*.yaml')):
@@ -184,7 +168,6 @@ def _(
             deselect_ui,
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -520,7 +503,6 @@ def _(
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -553,7 +535,6 @@ def _(X2d, all_sample_info, mo, model_ui, y_ds):
             mo.ui.table(scatter_df.head(10)),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -752,7 +733,6 @@ def _(
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -842,7 +822,6 @@ def _(
             ),
         ]
     )
-    return
 
 
 if __name__ == '__main__':

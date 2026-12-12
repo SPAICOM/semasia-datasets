@@ -147,7 +147,7 @@ def models_done_in_splits(
 
 def remove_matching(
     path: Path | str,
-    pattern: str = None,
+    pattern: str | None = None,
 ) -> None:
     """
     Remove all files/directories in `path` matching `pattern`.
@@ -180,8 +180,6 @@ def remove_matching(
         except FileNotFoundError:
             # Already removed as part of a parent directory
             pass
-
-    return None
 
 
 if __name__ == '__main__':

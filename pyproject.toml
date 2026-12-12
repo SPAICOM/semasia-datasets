@@ -59,7 +59,11 @@ markers = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"notebooks/*" = ["E501", "C408"]
+# marimo cells show the value of their last expression (B018) and import after the
+# sys.path setup (E402); the closures of the label layout in models_exploration_analysis
+# are defined and used inside the same loop iteration (B023)
+"notebooks/*" = ["E501", "C408", "B018", "E402"]
+"notebooks/models_exploration_analysis.py" = ["B023"]
 # the report text of the scalability script is written as long string literals
 "scripts/scalability.py" = ["E501"]
 # the README text of the Hugging Face repositories is written as long string literals

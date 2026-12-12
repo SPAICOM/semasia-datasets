@@ -5,8 +5,8 @@ from __future__ import annotations
 import networkx as nx
 import numpy as np
 import scipy.sparse as sp
-import scipy.sparse.csgraph as csgraph
 from scipy.linalg import eigh
+from scipy.sparse import csgraph
 from scipy.sparse.linalg import eigsh
 
 _AdjMatrix = np.ndarray | sp.spmatrix
@@ -595,20 +595,20 @@ def compute_graph_metrics(
 
 
 __all__ = [
-    'cycle_length',
-    'number_of_cycles',
-    'square_clustering_coefficients',
-    'mean_square_clustering',
-    'schultz_index',
-    'disorder_number',
-    'wiener_index',
-    'girth',
-    'eigengap',
-    'number_of_connected_components',
-    'graph_diameter',
-    'density',
-    'gutman_index',
-    'degree_distribution',
-    'largest_component',
     'compute_graph_metrics',
+    'cycle_length',
+    'degree_distribution',
+    'density',
+    'disorder_number',
+    'eigengap',
+    'girth',
+    'graph_diameter',
+    'gutman_index',
+    'largest_component',
+    'mean_square_clustering',
+    'number_of_connected_components',
+    'number_of_cycles',
+    'schultz_index',
+    'square_clustering_coefficients',
+    'wiener_index',
 ]

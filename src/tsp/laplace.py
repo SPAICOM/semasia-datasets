@@ -119,4 +119,4 @@ def compute_eigenvectors(
     return vals[order].astype(np.float64), vecs[:, order].astype(np.float64)
 
 
-__all__ = ['compute_laplacian', 'compute_eigenvectors', 'LaplacianType']
+__all__ = ['LaplacianType', 'compute_eigenvectors', 'compute_laplacian']

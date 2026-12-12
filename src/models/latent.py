@@ -1,4 +1,4 @@
-""""""
+"""Lightning module that extracts the latents of a model."""
 
 import lightning as l
 
@@ -23,8 +23,8 @@ class LatentExtractor(l.LightningModule):
 
 
 def main() -> None:
-    """"""
-    return None
+    """Placeholder entry point."""
+    return
 
 
 if __name__ == '__main__':

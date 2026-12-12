@@ -1,8 +1,8 @@
 import io
 
-import matplotlib.cm as cm
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib import cm
 
 
 def make_parallel_coordinates(

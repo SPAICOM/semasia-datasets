@@ -359,15 +359,15 @@ def plot_tda_distance_graph(
 
 
 __all__ = [
+    'DEFAULT_NODE_COLOR',
     'DIM_COLORS',
     'FAMILY_PALETTE',
     'UNKNOWN_COLOR',
-    'DEFAULT_NODE_COLOR',
+    'compute_circular_layout',
+    'compute_layout',
+    'compute_mds_layout',
+    'compute_random_layout',
     'plot_persistence_diagram',
     'plot_persistence_images',
-    'compute_mds_layout',
-    'compute_circular_layout',
-    'compute_random_layout',
-    'compute_layout',
     'plot_tda_distance_graph',
 ]

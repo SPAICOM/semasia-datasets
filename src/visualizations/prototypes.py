@@ -333,7 +333,7 @@ def _make_cloud_trace(points: list, r: int, g: int, b: int):
             from scipy.spatial import ConvexHull
 
             verts = pts[ConvexHull(pts).vertices]
-        except Exception:
+        except Exception:  # noqa: BLE001
             verts = pts
 
         # Expand hull vertices outward from centroid
@@ -833,11 +833,11 @@ def plot_cluster_grid_images(
 
 
 __all__ = [
+    'plot_bipartite_merge',
+    'plot_cluster_grid_images',
+    'plot_cluster_pair_images',
+    'plot_dual_profile',
+    'plot_force_graph',
     'plot_prototype_heatmap',
     'plot_similarity_profile',
-    'plot_dual_profile',
-    'plot_bipartite_merge',
-    'plot_force_graph',
-    'plot_cluster_pair_images',
-    'plot_cluster_grid_images',
 ]

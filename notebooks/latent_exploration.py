@@ -317,7 +317,6 @@ def _(
             mo.hstack([method_ui, n_samples_ui, show_legend_ui], gap=2),
         ]
     )
-    return
 
 
 @app.cell
@@ -627,7 +626,6 @@ def _(X2d, attr_ui, chart, dataset_ui, idx, orig_ds, trace_to_global, y):
             mo.ui.table(_df, selection=None),
         ]
     )
-    return
 
 
 @app.cell
@@ -772,7 +770,6 @@ def _(dataset_ui, df_pc, orig_ds, pc_label_col, pc_widget, sel_ds_indices):
             ),
         ]
     )
-    return
 
 
 @app.cell
@@ -942,7 +939,6 @@ def _(
             ),
         ]
     )
-    return
 
 
 if __name__ == '__main__':

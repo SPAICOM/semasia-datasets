@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import umap
@@ -15,10 +14,12 @@ from sklearn.manifold import TSNE, Isomap, LocallyLinearEmbedding
 
 from src.objects.anchor import Anchor, AnchorStrategy
 from src.objects.graph import Graph
-from src.tsp import LaplacianType
 
 if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
     from sklearn.base import ClusterMixin
+
+    from src.tsp import LaplacianType
 
 NormalizeMethod = Literal['standard', 'minmax', 'l2']
 

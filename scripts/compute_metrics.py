@@ -6,7 +6,8 @@ Usage:
 
 Optional config keys (pass with +key=value):
     registry_path : parquet file of the model registry (default: the Hub)
-    results_dir   : where the metric parquet files are read from / written to (default: results/compute_metrics)
+    results_dir   : where the metric parquet files are read from / written to
+                    (default: results/compute_metrics)
 """
 
 import logging
@@ -19,7 +20,6 @@ import hydra
 import numpy as np
 import polars as pl
 import torch
-import torch.nn as nn
 from joblib import Parallel, delayed
 from omegaconf import DictConfig
 from sklearn.metrics import (
@@ -28,6 +28,7 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
 )
+from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 from tqdm.auto import tqdm
 from tqdm_joblib import tqdm_joblib
@@ -183,7 +184,7 @@ def main(cfg: DictConfig) -> None:
             existing_df = pl.read_parquet(output_path_stat)
             existing_models_stat = set(existing_df['model'].unique().to_list())
             print(f'  Found {len(existing_models_stat)} existing stat models')
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f'  Could not read existing stat file: {e}')
             existing_models_stat = set()
     else:
@@ -195,7 +196,7 @@ def main(cfg: DictConfig) -> None:
             existing_df = pl.read_parquet(output_path_tda)
             existing_models_tda = set(existing_df['model'].unique().to_list())
             print(f'  Found {len(existing_models_tda)} existing TDA models')
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f'  Could not read existing TDA file: {e}')
             existing_models_tda = set()
     else:
@@ -208,7 +209,7 @@ def main(cfg: DictConfig) -> None:
             existing_df = pl.read_parquet(output_path_probing)
             existing_models_probing = set(existing_df['model'].unique().to_list())
             print(f'  Found {len(existing_models_probing)} existing probing models')
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f'  Could not read probing: {e}')
             existing_models_probing = set()
     else:
@@ -252,7 +253,7 @@ def main(cfg: DictConfig) -> None:
                     'tda_normalize': cfg.tda.normalize,
                 }
                 settings_changed = existing_settings != current_settings
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
         elif compute_tda and output_path_tda.exists():
             try:
@@ -273,7 +274,7 @@ def main(cfg: DictConfig) -> None:
                     'tda_normalize': cfg.tda.normalize,
                 }
                 settings_changed = existing_settings != current_settings
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
 
         if settings_changed:
@@ -318,7 +319,7 @@ def main(cfg: DictConfig) -> None:
         for model_name in tqdm(to_download, desc='Downloading latents'):
             try:
                 load_latent(dataset, model_name, split, latent_loader)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(f'Error downloading {model_name}: {e}')
                 continue
 
@@ -384,7 +385,7 @@ def main(cfg: DictConfig) -> None:
                     combined_df.write_parquet(output_path)
                 else:
                     new_df.write_parquet(output_path)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(f'  Error saving to {output_path}: {e}')
 
         if compute_stat and stat_results:
@@ -405,7 +406,7 @@ def main(cfg: DictConfig) -> None:
                 cfg=cfg,
                 clusterer_cls=clusterer_cls,
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f'Error with {model_name}: {e}')
             return model_name, None
 
@@ -801,7 +802,7 @@ def process_model(
             if 'validation' in valid_splits:
                 probe_test_split = 'validation'
             else:
-                probe_test_split = list(valid_splits)[0]
+                probe_test_split = next(iter(valid_splits))
         latent_loader = cfg.get('latent_loader', 'polars')
         X_train, y_train = load_latent_with_labels(
             dataset, model_name, 'train', label_col, latent_loader

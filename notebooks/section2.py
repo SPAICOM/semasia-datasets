@@ -8,12 +8,14 @@ app = marimo.App()
 def _():
     import sys
     from pathlib import Path
+
     import polars as pl
 
-    _PROJECT_ROOT = Path().resolve().parent
+    _PROJECT_ROOT = Path.cwd().parent
     sys.path.insert(0, str(_PROJECT_ROOT))
     import torch
     from datasets import load_dataset
+
     from src.objects import AlignmentProblem, LatentSpace
     from src.objects.latent import DimReductionMethod
     from src.plotting.latent import plot_pc_correlation_heatmap
@@ -163,7 +165,6 @@ def _(main):
         k=k,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -184,7 +185,6 @@ def _(main):
         n_anchors=20,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -204,7 +204,6 @@ def _(main):
         k=k_2,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -225,7 +224,6 @@ def _(main):
         n_anchors=20,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -245,7 +243,6 @@ def _(main):
         k=k_4,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -265,7 +262,6 @@ def _(main):
         k=k_5,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -285,7 +281,6 @@ def _(main):
         k=k_6,
         output_path=None,
     )
-    return
 
 
 @app.cell
@@ -296,6 +291,7 @@ def _(Path, pl, sys):
     sys.path.insert(0, str(_PROJECT_ROOT))
     import matplotlib.pyplot as plt
     import numpy as np
+
     from src.plotting.tda import plot_persistence_diagram, plot_persistence_images
 
     def plot_tda_results(repo_id, prefix, dataset, model_pattern):
@@ -355,7 +351,6 @@ def _(plot_tda_results):
         dataset=dataset_7,
         model_pattern=_model_pattern,
     )
-    return
 
 
 @app.cell
@@ -371,7 +366,6 @@ def _(logging, plot_tda_results):
         dataset=dataset_8,
         model_pattern=_model_pattern,
     )
-    return
 
 
 @app.cell
@@ -387,7 +381,6 @@ def _(logging, plot_tda_results):
         dataset=dataset_9,
         model_pattern=_model_pattern,
     )
-    return
 
 
 @app.cell
@@ -568,7 +561,6 @@ def _(compare_latents, dataset_10, k_7, models, n_components_7):
         n_components=n_components_7,
         k=k_7,
     )
-    return
 
 
 @app.cell
@@ -581,7 +573,6 @@ def _(compare_latents, dataset_10, k_7, models, n_components_7):
         k=k_7,
         n_anchors=60,
     )
-    return
 
 
 if __name__ == '__main__':

@@ -204,7 +204,7 @@ def main(cfg: DictConfig) -> None:
                     model_cfg = resolve_data_config({}, model=model)
                     transform = create_transform(**model_cfg)
                     extractor = LatentExtractor(model=model)
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     print(f'[ERROR][{model_name}] creating model: {e}')
                     continue
 

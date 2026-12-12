@@ -88,7 +88,6 @@ def _(mo):
     """),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -231,7 +230,6 @@ def _(
             _split_note,
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -460,7 +458,6 @@ def _(
             mo.ui.plotly(_fig),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -607,7 +604,6 @@ def _(
             mo.ui.plotly(_fig),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -735,7 +731,6 @@ def _(
             mo.ui.plotly(_fig2),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -866,7 +861,6 @@ def _(
             mo.ui.plotly(_fig3),
         ]
     )
-    return
 
 
 if __name__ == '__main__':
