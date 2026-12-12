@@ -34,7 +34,7 @@
 > **Abstract**
 >
 > Neural networks learn latent representations that encode meaningful properties of input data and support downstream tasks. Beyond their predictive utility, these representations exhibit geometric structures in which proximity can reflect semantic relationships between concepts. Understanding this geometry is central to representation learning, mechanistic interpretability, and explainable AI, offering insights into how models organize knowledge and develop learned features. Comparing latent spaces across models is equally important for representation alignment, transfer and multimodal learning, federated systems, and semantic communication. Yet, progress in these areas remains constrained by the lack of large-scale, model-diverse, and metadata-rich resources for systematically studying latent geometry.
-> To address this gap, we introduce \textsc{Semasia}, a large-scale collection of latent representations extracted from approximately 1,700 pretrained vision models across nine standard vision benchmarks. Each embedding is paired with structured metadata covering model architectures, training regimes, pretraining sources, and model scale. We showcase the resource through three complementary analyses. First, we characterize the semantic organization of individual latent spaces, identifying consistent clustering patterns and hierarchical structures in semantic neighborhoods. Second, we examine cross-model representation similarity and benchmark supervised mappings for aligning latent spaces. Third, we use large-scale regression analyses to investigate how pretraining-data complexity, specialization, transfer learning, data augmentation, and model scale relate to embedding geometry and probing performance. Together, these contributions establish \textsc{Semasia} as a reproducible benchmark for studying learned representations, evaluating alignment methods, and advancing heterogeneous, transferable, and interoperable AI systems.
+> To address this gap, we introduce SEMASIA, a large-scale collection of latent representations extracted from approximately 1,700 pretrained vision models across nine standard vision benchmarks. Each embedding is paired with structured metadata covering model architectures, training regimes, pretraining sources, and model scale. We showcase the resource through three complementary analyses. First, we characterize the semantic organization of individual latent spaces, identifying consistent clustering patterns and hierarchical structures in semantic neighborhoods. Second, we examine cross-model representation similarity and benchmark supervised mappings for aligning latent spaces. Third, we use large-scale regression analyses to investigate how pretraining-data complexity, specialization, transfer learning, data augmentation, and model scale relate to embedding geometry and probing performance. Together, these contributions establish SEMASIA as a reproducible benchmark for studying learned representations, evaluating alignment methods, and advancing heterogeneous, transferable, and interoperable AI systems.
 
 <p align="center">
   <img src="img/conceptual_space.png" alt="Two-dimensional t-SNE projection of the latent space" width="80%">
@@ -72,7 +72,7 @@ After the command completes, the development environment will be ready to use. ð
 
 ## Analysis
 
-All analyses are run via `just`. Configurations are managed with [Hydra](https://hydra.cc) â€” any default can be overridden by appending `key=value` pairs to the command (e.g. `just tda-compare cifar10 comparison.distance=wasserstein`).
+All analyses are run via `just`. Configurations are managed with [Hydra](https://hydra.cc) and live in `configs/hydra/`. Recipes that take `*ARGS` (`timm-encode`, `scalability`, `scalability-step`) accept `key=value` overrides directly, e.g. `just scalability-step flops output_dir=results/scalability_small`. For any other recipe, run the underlying script with `uv run scripts/<script>.py key=value` (the script is shown in the recipe of the `justfile`). Run `just --list` for all recipes.
 
 ### Encoding
 
@@ -80,32 +80,35 @@ Before running any analysis on a new dataset, encode it with all available timm 
 
 ```bash
 just timm-encode DATASET   # encode locally without pushing to HuggingFace
-just push DATASET          # encode + push to HuggingFace + update readme
+just push DATASET          # push the encoded models of DATASET to HuggingFace + update the readme
 ```
 
-### Statistical Metrics
+### Statistical Analysis
 
-Compute geometric and probing properties of latent spaces, then run regression analysis over model metadata:
+Compute geometric and probing properties of latent spaces, then estimate how the pretraining conditions (dataset complexity, specialization, transfer learning, data augmentation, model scale) relate to them with a matched-pair analysis:
 
 ```bash
 just compute-metrics DATASET        # compute stat metrics for a dataset
-just compute-metrics-tda DATASET    # include TDA metrics (slower)
 just compute-metrics-test DATASET   # quick test run limited to 5 models
 
 # Two-phase workflow for large runs
 just compute-download               # Phase 1: download and cache all latents
 just compute-compute                # Phase 2: compute metrics from cached latents
 
-just stat                           # run regression analysis on precomputed metrics
-just stat-plot                      # plot regression results
+just stat                           # matched-pair analysis on the precomputed metrics
+just stat-plot                      # forest plots of the estimated effects
 ```
 
-### Graph Signatures
+For each condition, the analysis pairs a control and a treatment model that are otherwise matched (same architecture and pretraining configuration, same pretraining tasks and learning paradigm). The effect of a condition on a metric is the mean paired difference `treatment - control`, per dataset and pooled over the datasets (CIFAR-10, Fashion-MNIST, MNIST, Oxford Flowers by default, see `configs/hydra/stat_analysis.yaml`). Because a model appears in many pairs, the 95% confidence intervals use a standard error clustered on the union of control and treatment model ids. Tables, the report and the per-dataset results are written to `results/stat/`, the figures to `results/figures/`.
 
-Extract KNN-graph structural metrics (cycles, Wiener index, eigengap, etc.) from latent spaces:
+### Scalability
+
+Size of the published embeddings, cost of the extraction (FLOPs, throughput, GPU-hours) and the traces of the extraction run, written to `results/scalability/`:
 
 ```bash
-just tsp-extraction
+just scalability                    # all analyses in configs/hydra/scalability.yaml
+just scalability-step flops         # one analysis: hub | footers | columns | flops | throughput | dataloader | traces | tables
+just scalability 'datasets=[cifar10,mnist]' output_dir=results/scalability_small
 ```
 
 ### Prototype Analysis
@@ -151,6 +154,7 @@ Interactive marimo notebooks for exploring the dataset and results are located i
 | `models_exploration_analysis.py` | Model registry EDA |
 | `prototype_alignment.py` | Interactive prototype-based alignment walkthrough |
 | `section2.py` | Experiments from Section 2 of the paper |
+| `semasia_slides.py` | Slides presenting SEMASIA |
 
 To launch the marimo editor for all notebooks, run:
 

@@ -98,11 +98,11 @@ compute-metrics-tda DATASET:
 compute-metrics-test DATASET:
     uv run scripts/compute_metrics.py dataset_name={{DATASET}} limit_models=5
 
-# Run stat analysis (loads precomputed metrics, runs regression)
+# Run the matched-pair stat analysis (loads precomputed metrics, estimates the effects)
 stat:
     uv run scripts/stat_analysis.py
 
-# Plot statistical regression results
+# Plot the effects of the stat analysis (forest plots)
 stat-plot:
     uv run scripts/plot_stat.py
 
