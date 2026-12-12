@@ -1,8 +1,8 @@
-"""Generate publication-ready forest plots from statistical regression results.
+"""Forest plots of the paired-difference effects (output of stat_analysis.py):
+pooled (meta-analysis) and per dataset (appendix).
 
 Usage:
     uv run scripts/plot_stat.py
-    uv run scripts/plot_stat.py regression_type=pooled
 """
 
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import hydra
 from omegaconf import DictConfig
 
-from src.visualizations.statistical import plot_forest
+from src.visualizations.statistical import plot_forest, plot_forest_datasets
 
 
 @hydra.main(
@@ -26,20 +26,11 @@ def main(cfg: DictConfig) -> None:
     output_dir = Path(cfg.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    stat_cases = cfg.get('stat_cases', ['raw', 'proto_no_prewhiten', 'proto_prewhiten'])
-    regression_types = cfg.get('regression_types', ['pooled'])
-    combined = bool(cfg.get('combined_treatments', False))
+    stat_cases = cfg.get('stat_cases', ['raw'])
 
-    print('\n[Forest plots]')
-    for reg_type in regression_types:
-        print(f'  {reg_type}...')
-        plot_forest(
-            results_dir,
-            output_dir,
-            stat_cases=stat_cases,
-            regression_type=reg_type,
-            combined=combined,
-        )
+    print('\n[Forest plot]')
+    plot_forest(results_dir, output_dir, stat_cases=stat_cases)
+    plot_forest_datasets(results_dir, output_dir, stat_cases=stat_cases)
 
     print(f'\n[DONE] All figures saved to {output_dir}/')
 

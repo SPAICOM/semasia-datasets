@@ -129,6 +129,24 @@ def _apply_style() -> None:
     )
 
 
+def _apply_times_font() -> None:
+    """Times New Roman (TrueType, embedded) for text and math, no LaTeX needed."""
+    plt.rcParams.update(
+        {
+            'text.usetex': False,
+            'font.family': 'serif',
+            'font.serif': ['Times New Roman'],
+            'mathtext.fontset': 'custom',
+            'mathtext.rm': 'Times New Roman',
+            'mathtext.it': 'Times New Roman:italic',
+            'mathtext.bf': 'Times New Roman:bold',
+            'mathtext.fallback': 'stix',
+            'pdf.fonttype': 42,
+            'ps.fonttype': 42,
+        }
+    )
+
+
 def _tex(s: str) -> str:
     """Escape underscores for LaTeX rendering."""
     return s.replace('_', r'\_')
@@ -181,6 +199,26 @@ def _sig_style(p_values):
             markers.append('s')
             annotations.append('')
     return line_colors, lws, facecolors, edgecolors, markers, annotations
+
+
+def _status_style(statuses):
+    """Per-row styling by inference status (same arrays as :func:`_sig_style`).
+
+    robust            → red,  filled circle  ('o'), thick line
+    sample-sensitive  → gold, filled diamond ('D'), medium line
+    null              → grey, hollow square  ('s'), thin line
+    """
+    out = ([], [], [], [], [], [])
+    for st in statuses:
+        if st == 'robust':
+            vals = (ACCENT_COLOR, 2.5, ACCENT_COLOR, ACCENT_COLOR, 'o', '')
+        elif st == 'sample-sensitive':
+            vals = (MARGINAL_COLOR, 1.8, MARGINAL_COLOR, MARGINAL_COLOR, 'D', '')
+        else:
+            vals = (MUTED_COLOR, 1.0, 'none', MUTED_COLOR, 's', '')
+        for lst, v in zip(out, vals):
+            lst.append(v)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -245,22 +283,8 @@ def load_regression_results(results_dir: str | Path) -> pl.DataFrame:
     if not frames:
         return pl.DataFrame()
 
-    all_cols = set()
-    for df in frames:
-        all_cols.update(df.columns)
-
-    normalized = []
-    for df in frames:
-        missing = all_cols - set(df.columns)
-        if missing:
-            for c in missing:
-                df = df.with_columns(pl.lit('').cast(pl.Utf8).alias(c))
-        df = df.select(sorted(all_cols))
-        for c in all_cols:
-            if df.schema[c] in (pl.Utf8, pl.String):
-                df = df.with_columns(pl.col(c).cast(pl.Utf8))
-        normalized.append(df)
-    return pl.concat(normalized)
+    # Files written by different regression types carry different columns
+    return pl.concat(frames, how='diagonal_relaxed')
 
 
 def _fit_ols(df_pd, metric: str, extra_formula: str = ''):
@@ -274,304 +298,416 @@ def _fit_ols(df_pd, metric: str, extra_formula: str = ''):
 # ---------------------------------------------------------------------------
 
 
+# Colours of the SPAICOM logo (configs/hydra/plot_alignment.yaml)
+FOREST_ALL = '#477BFF'  # pooled CI excludes 0 and the CI of every dataset excludes 0
+FOREST_SOME = '#70D7D0'  # pooled CI excludes 0 but at least one dataset includes 0
+FOREST_NULL = '#4D4D4D'  # pooled CI includes 0
+FOREST_GROUP_LABELS = {
+    'Spread / Distance': 'Spread',
+    'Dimensionality': 'Dimension',
+    'Spectral / Isotropy': 'Spectral',
+    'Probing': 'Probing',
+}
+
+
+def _forest_layout(present: set, spacing: float = 1.0) -> tuple[dict, list]:
+    """y position of each metric (grouped, with gaps) and the extent of each group."""
+    ypos: dict[str, float] = {}
+    groups = []
+    y = 0.0
+    for gname, ms in METRIC_GROUPS.items():
+        ms = [m for m in ms if m in present]
+        if not ms:
+            continue
+        y += 0.6 * spacing if ypos else 0.0
+        y0 = y
+        for m in ms:
+            ypos[m] = y
+            y += spacing
+        groups.append((FOREST_GROUP_LABELS.get(gname, gname), y0, ypos[ms[-1]]))
+    return ypos, groups
+
+
+def _forest_left_labels(
+    ax, ypos: dict, groups: list, spacing: float = 1.0, group_fontsize: float = 12
+) -> None:
+    """Metric labels on the y axis and group labels with a bracket further left."""
+    ax.set_yticks(list(ypos.values()))
+    ax.set_yticklabels(
+        [METRIC_LABELS.get(m, m).replace('\\%', '%') for m in ypos], fontsize=13
+    )
+    ax.set_ylim(max(ypos.values()) + 0.8 * spacing, -0.8 * spacing)
+    # bracket just left of the widest metric label (measured on the rendered figure)
+    fig = ax.figure
+    fig.canvas.draw()
+    inv = ax.transAxes.inverted()
+    renderer = fig.canvas.get_renderer()
+    xl = (
+        min(
+            inv.transform(t.get_window_extent(renderer))[0, 0]
+            for t in ax.get_yticklabels()
+        )
+        - 0.03
+    )
+    for gname, ya, yb in groups:
+        ax.plot(
+            [xl, xl],
+            [ya - 0.4 * spacing, yb + 0.4 * spacing],
+            transform=ax.get_yaxis_transform(),
+            color='#888888',
+            lw=1.4,
+            clip_on=False,
+            solid_capstyle='butt',
+        )
+        ax.text(
+            xl - 0.03,
+            (ya + yb) / 2,
+            gname,
+            transform=ax.get_yaxis_transform(),
+            rotation=90,
+            ha='right',
+            va='center',
+            fontsize=group_fontsize,
+            fontweight='bold',
+            color='#444444',
+            clip_on=False,
+        )
+
+
 def plot_forest(
     results_dir: str | Path,
     output_dir: str | Path,
     stat_cases: list | None = None,
     metrics: list | None = None,
-    regression_type: str | None = None,
-    combined: bool = False,
 ) -> list[Path]:
-    """Forest plots of regression coefficients.
+    """Forest plot of the pooled paired-difference effects, one panel per condition.
 
-    - regression_type='pooled' or 'interaction': one figure per stat_case (or group)
-    - regression_type='within': one figure per stat_case per dataset (or group)
-
-    Parameters
-    ----------
-    results_dir : path to ``results/stat/``
-    output_dir : path to save figures
-    stat_cases : list of stat_cases to plot. If None, uses all cases present.
-    metrics : list of metrics to plot. If None, uses all metrics present.
-    regression_type : one of 'pooled', 'within', 'interaction'
-    combined : if True, all treatments appear in one wide figure per stat_case;
-               if False (default), each treatment group gets its own figure
-               (finetuning comparisons share one figure).
-
-    Returns
-    -------
-    List of saved figure paths.
+    x = beta / control std, with the 95% CI (dyadic standard error). Colour and marker:
+    blue circle = pooled CI excludes 0 and the CI of all datasets excludes 0; teal
+    diamond = pooled CI excludes 0 but at least one dataset includes 0; grey hollow
+    circle = pooled CI includes 0. Group labels of the metrics on the left.
     """
-    if stat_cases is None:
-        stat_cases = STAT_CASE_ORDER
+    from matplotlib.lines import Line2D
 
     _apply_style()
+    _apply_times_font()
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     reg = load_regression_results(results_dir)
     if reg.is_empty():
-        print('[WARN] No regression results found.')
+        print('[WARN] No results found.')
         return []
 
-    if regression_type is not None:
-        reg = reg.filter(pl.col('regression_type') == regression_type)
-        if reg.is_empty():
-            print(f'[WARN] No data for regression_type={regression_type}.')
-            return []
-
-    x_label = r'$\hat{\beta}$'
-
     saved = []
-
-    for case in stat_cases:
+    for case in stat_cases or ['raw']:
         df_case = reg.filter(pl.col('stat_case_parsed') == case)
-        if df_case.is_empty():
-            continue
         if metrics is not None:
             df_case = df_case.filter(pl.col('metric').is_in(metrics))
-        if df_case.is_empty():
+        pooled = df_case.filter(pl.col('regression_type') == 'pooled')
+        within = df_case.filter(pl.col('regression_type') == 'within')
+        if pooled.is_empty() or within.is_empty():
+            print(f'[WARN] pooled and per-dataset results are both needed ({case}).')
             continue
 
-        if regression_type == 'within':
-            datasets = sorted(df_case['dataset'].unique().to_list())
-        else:
-            datasets = [None]
+        ypos, groups = _forest_layout(set(pooled['metric'].to_list()))
 
-        for dataset in datasets:
-            df_plot = (
-                df_case.filter(pl.col('dataset') == dataset) if dataset else df_case
-            )
-
-            plot_groups = [(ANALYSIS_ORDER, 'all')] if combined else _PLOT_GROUPS
-            for analyses, plot_tag in plot_groups:
-                has_data = any(
-                    not df_plot.filter(pl.col('analysis_type') == a).is_empty()
-                    for a in analyses
-                )
-                if not has_data:
+        analyses = [a for a in ANALYSIS_ORDER if a in set(pooled['analysis_type'])]
+        fig, axes = plt.subplots(
+            1,
+            len(analyses),
+            figsize=(3.8 * len(analyses), 8.5),
+            sharey=True,
+            gridspec_kw={'wspace': 0.12},
+            squeeze=False,
+        )
+        axes = axes[0]
+        for ax, cond in zip(axes, analyses):
+            p_c = pooled.filter(pl.col('analysis_type') == cond)
+            w_c = within.filter(pl.col('analysis_type') == cond)
+            xmax, lows = 0.0, []
+            for m, yy in ypos.items():
+                row = p_c.filter(pl.col('metric') == m)
+                if row.is_empty():
                     continue
-
-                n_cols = len(analyses)
-                fig, axes = plt.subplots(
-                    1,
-                    n_cols,
-                    figsize=(4.5 * n_cols + 1, 10),
-                    sharey=(n_cols > 1),
-                    gridspec_kw={'wspace': 0.12},
+                r = row.row(0, named=True)
+                sd = r['control_std'] or 1.0
+                b, lo, hi = r['beta'] / sd, r['ci_lower'] / sd, r['ci_upper'] / sd
+                sig = np.sign(lo) == np.sign(hi)
+                ds_rows = w_c.filter(pl.col('metric') == m)
+                all_ds = ds_rows.height > 0 and all(
+                    np.sign(x['ci_lower']) == np.sign(x['ci_upper'])
+                    for x in ds_rows.iter_rows(named=True)
                 )
-                if n_cols == 1:
-                    axes = [axes]
-
-                for ax, analysis in zip(axes, analyses):
-                    df_a = df_plot.filter(
-                        pl.col('analysis_type') == analysis
-                    ).to_pandas()
-
-                    if df_a.empty:
-                        ax.set_visible(False)
-                        continue
-
-                    df_a['metric_cat'] = pl.Series(df_a['metric']).cast(pl.Categorical)
-                    present = [m for m in METRIC_ORDER if m in df_a['metric'].values]
-                    df_a = df_a.set_index('metric').loc[present].reset_index()
-
-                    # Group boundaries for dividers
-                    group_boundaries = []
-                    pos = 0
-                    for group_metrics in METRIC_GROUPS.values():
-                        group_metrics_in_plot = [
-                            m for m in group_metrics if m in df_a['metric'].values
-                        ]
-                        if group_metrics_in_plot:
-                            pos += len(group_metrics_in_plot)
-                            if pos < len(df_a):
-                                group_boundaries.append(pos - 0.5)
-
-                    y_pos = np.arange(len(df_a))
-                    p_vals = df_a['p_value'].values
-                    # Scale by pooled control SD so all metrics share the same axis.
-                    # Dividing by a constant per metric preserves p-values exactly.
-                    scale = (
-                        df_a['control_std'].values
-                        if 'control_std' in df_a.columns
-                        else np.ones(len(df_a))
-                    )
-                    scale = np.where(scale == 0, 1.0, scale)
-                    ci_lower = df_a['ci_lower'].values / scale
-                    ci_upper = df_a['ci_upper'].values / scale
-                    beta = df_a['beta'].values / scale
-                    line_colors, lws, facecolors, edgecolors, mrks, annots = _sig_style(
-                        p_vals
-                    )
-
-                    # Alternate group background shading
-                    shade_pos = 0
-                    for g_idx, (_, gm) in enumerate(METRIC_GROUPS.items()):
-                        gm_in = [m for m in gm if m in df_a['metric'].values]
-                        n_gm = len(gm_in)
-                        if n_gm:
-                            if g_idx % 2 == 0:
-                                ax.axhspan(
-                                    shade_pos - 0.5,
-                                    shade_pos + n_gm - 0.5,
-                                    color='#f5f5f5',
-                                    zorder=0,
-                                    alpha=0.8,
-                                )
-                            shade_pos += n_gm
-
-                    ax.hlines(
-                        y_pos,
-                        ci_lower,
-                        ci_upper,
-                        colors=line_colors,
-                        linewidth=lws,
-                        zorder=2,
-                    )
-
-                    # CI endpoint caps
-                    cap_h = 0.13
-                    for i, (y, c_lo, c_up) in enumerate(zip(y_pos, ci_lower, ci_upper)):
-                        ax.plot(
-                            [c_lo, c_lo],
-                            [y - cap_h, y + cap_h],
-                            color=line_colors[i],
-                            linewidth=lws[i],
-                            zorder=2,
-                            solid_capstyle='butt',
-                        )
-                        ax.plot(
-                            [c_up, c_up],
-                            [y - cap_h, y + cap_h],
-                            color=line_colors[i],
-                            linewidth=lws[i],
-                            zorder=2,
-                            solid_capstyle='butt',
-                        )
-
-                    # Per-row scatter to support distinct marker shapes
-                    for i, (b, y, fc, ec, m) in enumerate(
-                        zip(beta, y_pos, facecolors, edgecolors, mrks)
-                    ):
-                        ax.scatter(
-                            b,
-                            y,
-                            facecolors=fc,
-                            edgecolors=ec,
-                            marker=m,
-                            s=65,
-                            zorder=3,
-                            linewidths=1.5,
-                        )
-
-                    ax.axvline(
-                        0, color='black', linewidth=0.8, linestyle='--', alpha=0.5
-                    )
-
-                    # Horizontal group dividers
-                    for y in group_boundaries:
-                        ax.axhline(
-                            y=y,
-                            color='#888888',
-                            linewidth=1.5,
-                            linestyle='-',
-                            alpha=0.7,
-                        )
-
-                    labels = [METRIC_LABELS.get(m, m) for m in df_a['metric']]
-                    ax.set_yticks(y_pos)
-                    ax.set_yticklabels(labels, fontsize=20)
-                    ax.invert_yaxis()
-
-                    title = ANALYSIS_LABELS.get(analysis, analysis)
-                    ax.set_title(title, fontsize=28, pad=14)
-                    ax.set_xlabel(x_label, fontsize=24, labelpad=10)
-                    ax.tick_params(axis='x', labelsize=18, pad=8)
-
-                    # Expand x-axis, then place significance annotations
-                    xlo, xhi = ax.get_xlim()
-                    ax.set_xlim(xlo, xhi + 0.14 * abs(xhi - xlo))
-                    for i, (y, annot, color) in enumerate(
-                        zip(y_pos, annots, line_colors)
-                    ):
-                        if annot:
-                            ax.text(
-                                ci_upper[i],
-                                y,
-                                f' {annot}',
-                                va='center',
-                                ha='left',
-                                fontsize=18,
-                                color=color,
-                                zorder=4,
-                                clip_on=False,
-                            )
-
-                from matplotlib.lines import Line2D
-
-                legend_elements = [
-                    Line2D(
-                        [0],
-                        [0],
-                        marker='*',
-                        color=STRONG_COLOR,
-                        markerfacecolor=STRONG_COLOR,
-                        markeredgecolor=STRONG_COLOR,
-                        markersize=16,
-                        linewidth=3.5,
-                        label=r'$p < 0.01$',
-                    ),
-                    Line2D(
-                        [0],
-                        [0],
-                        marker='o',
-                        color=ACCENT_COLOR,
-                        markerfacecolor=ACCENT_COLOR,
-                        markeredgecolor=ACCENT_COLOR,
-                        markersize=14,
-                        linewidth=2.5,
-                        label=r'$p < 0.05$',
-                    ),
-                    Line2D(
-                        [0],
-                        [0],
-                        marker='D',
-                        color=MARGINAL_COLOR,
-                        markerfacecolor=MARGINAL_COLOR,
-                        markeredgecolor=MARGINAL_COLOR,
-                        markersize=12,
-                        linewidth=1.8,
-                        label=r'$p < 0.10$',
-                    ),
-                    Line2D(
-                        [0],
-                        [0],
-                        marker='s',
-                        color=MUTED_COLOR,
-                        markerfacecolor='none',
-                        markeredgecolor=MUTED_COLOR,
-                        markersize=12,
-                        linewidth=1.0,
-                        label=r'$p \geq 0.10$',
-                    ),
-                ]
-                fig.legend(
-                    handles=legend_elements,
-                    loc='upper center',
-                    ncol=4,
-                    frameon=False,
-                    fontsize=24,
-                    bbox_to_anchor=(0.5, 1.03),
+                col = (FOREST_ALL if all_ds else FOREST_SOME) if sig else FOREST_NULL
+                ax.plot(
+                    [lo, hi],
+                    [yy, yy],
+                    color=col,
+                    lw=2.4 if sig else 1.4,
+                    zorder=2,
+                    solid_capstyle='butt',
                 )
+                ax.plot(
+                    b,
+                    yy,
+                    'D' if col == FOREST_SOME else 'o',
+                    color=col,
+                    ms=7.5,
+                    mfc=col if sig else 'white',
+                    mew=1.6,
+                    zorder=3,
+                )
+                xmax = max(xmax, abs(lo), abs(hi))
+                lows.append(lo)
+            ax.axvline(0, color='#555555', lw=0.9, ls='--', zorder=1)
+            ax.set_xlim(-xmax * 1.1 if min(lows) < 0 else -xmax * 0.05, xmax * 1.22)
+            ax.set_title(
+                f'{ANALYSIS_LABELS.get(cond, cond)}\n{int(p_c["n_pairs"].max())} pairs',
+                fontsize=18,
+            )
+            ax.grid(axis='y', visible=False)
+            ax.grid(axis='x', color='#e6e6e6', lw=0.6)
+            ax.set_axisbelow(True)
+            ax.tick_params(axis='x', labelsize=11)
 
-                tag = f'__{dataset}' if dataset else f'__{regression_type}'
-                path = output_dir / f'forest__{case}__{plot_tag}{tag}.pdf'
-                fig.savefig(path, bbox_inches='tight')
-                plt.close(fig)
-                saved.append(path)
-                print(f'  Saved: {path.name}')
+        _forest_left_labels(axes[0], ypos, groups)
+        fig.supxlabel(
+            r'$\hat{\beta}\,/\,\sigma_{\mathrm{control}}$  '
+            '(pooled over the datasets, 95% CI, model-union clustering)',
+            fontsize=20,
+            y=0.02,
+        )
+        handles = [
+            Line2D(
+                [],
+                [],
+                color=FOREST_ALL,
+                marker='o',
+                ls='-',
+                lw=2.4,
+                ms=7.5,
+                label='Pooled CI excludes 0, all datasets exclude 0',
+            ),
+            Line2D(
+                [],
+                [],
+                color=FOREST_SOME,
+                marker='D',
+                ls='-',
+                lw=2.4,
+                ms=7.5,
+                label='Pooled CI excludes 0, at least one dataset includes 0',
+            ),
+            Line2D(
+                [],
+                [],
+                color=FOREST_NULL,
+                marker='o',
+                ls='-',
+                lw=1.4,
+                ms=7.5,
+                mfc='white',
+                mew=1.6,
+                label='Pooled CI includes 0',
+            ),
+        ]
+        fig.legend(
+            handles=handles,
+            loc='lower center',
+            ncol=3,
+            frameon=False,
+            fontsize=19,
+            bbox_to_anchor=(0.5, -0.085),
+            columnspacing=1.4,
+        )
+        path = output_dir / f'forest_pooled_{case}.pdf'
+        fig.savefig(path, bbox_inches='tight')
+        plt.close(fig)
+        saved.append(path)
+        print(f'  Saved: {path.name}')
+    return saved
 
+
+FOREST_DATASET_STYLE = {
+    'cifar10': ('#477BFF', 'o'),
+    'fashion_mnist': ('#E13D66', 's'),
+    'mnist': ('#70D7D0', 'D'),
+    'oxford-flowers': ('#F2A93B', '^'),
+}
+
+
+def plot_forest_datasets(
+    results_dir: str | Path,
+    output_dir: str | Path,
+    stat_cases: list | None = None,
+    metrics: list | None = None,
+) -> list[Path]:
+    """Forest plot with one estimate per dataset (no pooled estimate).
+
+    Colour and marker identify the dataset; the marker is filled when the 95% CI
+    excludes 0 and hollow when it includes 0. x = beta / control std.
+    """
+    from matplotlib.lines import Line2D
+
+    _apply_style()
+    _apply_times_font()
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    reg = load_regression_results(results_dir)
+    if reg.is_empty():
+        print('[WARN] No results found.')
+        return []
+
+    saved = []
+    for case in stat_cases or ['raw']:
+        within = reg.filter(
+            (pl.col('stat_case_parsed') == case)
+            & (pl.col('regression_type') == 'within')
+        )
+        if metrics is not None:
+            within = within.filter(pl.col('metric').is_in(metrics))
+        if within.is_empty():
+            print(f'[WARN] No per-dataset results ({case}).')
+            continue
+        datasets = [d for d in FOREST_DATASET_STYLE if d in set(within['dataset'])]
+        datasets += sorted(set(within['dataset']) - set(datasets))
+        spacing = 1.8
+        ypos, groups = _forest_layout(set(within['metric'].to_list()), spacing)
+        analyses = [a for a in ANALYSIS_ORDER if a in set(within['analysis_type'])]
+        step = 0.33
+        offs = {d: (i - (len(datasets) - 1) / 2) * step for i, d in enumerate(datasets)}
+
+        fig, axes = plt.subplots(
+            1,
+            len(analyses),
+            figsize=(3.8 * len(analyses), 15),
+            sharey=True,
+            gridspec_kw={'wspace': 0.12},
+            squeeze=False,
+        )
+        axes = axes[0]
+        for ax, cond in zip(axes, analyses):
+            w_c = within.filter(pl.col('analysis_type') == cond)
+            xs = []
+            for r in w_c.iter_rows(named=True):
+                if r['metric'] not in ypos:
+                    continue
+                col, mk = FOREST_DATASET_STYLE.get(r['dataset'], ('#888888', 'o'))
+                sd = r['control_std'] or 1.0
+                b, lo, hi = r['beta'] / sd, r['ci_lower'] / sd, r['ci_upper'] / sd
+                sig = np.sign(lo) == np.sign(hi)
+                yy = ypos[r['metric']] + offs[r['dataset']]
+                ax.plot(
+                    [lo, hi],
+                    [yy, yy],
+                    color=col,
+                    lw=2.0,
+                    zorder=2,
+                    solid_capstyle='butt',
+                )
+                ax.plot(
+                    b,
+                    yy,
+                    mk,
+                    color=col,
+                    ms=6.5,
+                    mfc=col if sig else 'white',
+                    mew=1.5,
+                    zorder=3,
+                )
+                xs += [lo, hi]
+            xmax = max(abs(v) for v in xs)
+            ax.axvline(0, color='#555555', lw=0.9, ls='--', zorder=1)
+            ax.set_xlim(-xmax * 1.1 if min(xs) < 0 else -xmax * 0.05, xmax * 1.22)
+            ax.set_title(ANALYSIS_LABELS.get(cond, cond), fontsize=18)
+            ax.grid(axis='y', visible=False)
+            ax.grid(axis='x', color='#e6e6e6', lw=0.6)
+            ax.set_axisbelow(True)
+            ax.tick_params(axis='x', labelsize=11)
+
+        _forest_left_labels(axes[0], ypos, groups, spacing, group_fontsize=16)
+        fig.subplots_adjust(bottom=0.065)  # the figure is tall: keep the x label close
+        fig.supxlabel(
+            r'$\hat{\beta}\,/\,\sigma_{\mathrm{control}}$  '
+            '(per dataset, 95% CI, model-union clustering)',
+            fontsize=20,
+            y=0.005,
+        )
+        handles = [
+            Line2D(
+                [],
+                [],
+                color=FOREST_DATASET_STYLE.get(d, ('#888888', 'o'))[0],
+                marker=FOREST_DATASET_STYLE.get(d, ('#888888', 'o'))[1],
+                ls='-',
+                lw=2.0,
+                ms=7.5,
+                label=DATASET_LABELS.get(d, d),
+            )
+            for d in datasets
+        ]
+        key = [
+            Line2D(
+                [],
+                [],
+                color='#444444',
+                marker='o',
+                ls='',
+                ms=7.5,
+                label='Filled: CI excludes 0',
+            ),
+            Line2D(
+                [],
+                [],
+                color='#444444',
+                marker='o',
+                ls='',
+                ms=7.5,
+                mfc='white',
+                mew=1.5,
+                label='Hollow: CI includes 0',
+            ),
+        ]
+        # Two legends inside the figure width: datasets on the left, fill key on the
+        # right. The key has no line, so its handle box is short to keep text close.
+        # Align the legends with the plot: from the left end of the group labels to the
+        # right edge of the last panel.
+        fig.canvas.draw()
+        inv = fig.transFigure.inverted()
+        x_left = inv.transform(
+            (axes[0].get_tightbbox(fig.canvas.get_renderer()).x0, 0)
+        )[0]
+        x_right = axes[-1].get_position().x1
+        leg1 = fig.legend(
+            handles=handles,
+            loc='lower left',
+            ncol=len(handles),
+            frameon=False,
+            fontsize=18,
+            bbox_to_anchor=(x_left, -0.05),
+            columnspacing=1.4,
+            borderaxespad=0,
+        )
+        fig.add_artist(leg1)
+        fig.legend(
+            handles=key,
+            loc='lower right',
+            ncol=2,
+            frameon=False,
+            fontsize=18,
+            bbox_to_anchor=(x_right, -0.05),
+            columnspacing=1.4,
+            handlelength=0.8,
+            handletextpad=0.4,
+            borderaxespad=0,
+        )
+        path = output_dir / f'forest_datasets_{case}.pdf'
+        fig.savefig(path, bbox_inches='tight')
+        plt.close(fig)
+        saved.append(path)
+        print(f'  Saved: {path.name}')
     return saved
 
 

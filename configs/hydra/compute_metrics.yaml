@@ -10,6 +10,11 @@ model: null
 
 seed: 42
 
+# How embeddings are read from the Hub:
+#   polars   - stream parquet with polars (hf://), nothing is stored on disk
+#   datasets - datasets.load_dataset, downloaded and cached on disk (HF cache)
+latent_loader: polars
+
 n_prototypes: 20
 n_samples: null
 

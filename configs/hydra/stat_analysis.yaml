@@ -33,9 +33,4 @@ metrics:
   - effective_rank
   # - participation_ratio
 
-regression_types:
-  - pooled
-  - within
-  - interaction
-
 save_results: true

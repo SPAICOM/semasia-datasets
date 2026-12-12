@@ -1,50 +1,36 @@
-"""Statistical analysis on latent embeddings using precomputed metrics.
+"""Statistical analysis of the pretraining conditions (minimal version).
 
-This script regresses geometric metrics (e.g., effective_rank, isotropy) on treatment
-indicators to quantify the effect of architectural choices on embedding structure.
+Each condition is a set of matched pairs (control model, treatment model) built by
+``build_pairs``. For every metric and dataset the effect of the condition is the mean
+of the paired differences
 
-The regression uses a binary treatment indicator where:
-    - 0 = control (baseline architecture)
-    - 1 = treatment (modified architecture)
+    d_{p,s} = metric(treatment_p, s) - metric(control_p, s),     beta_s = mean_p
+    d_{p,s}.
 
-Config keys beyond the yaml (pass with +key=value): registry_path (local parquet instead of the Hub),
+The pooled effect averages, for each pair, the differences over the datasets and then
+over the pairs. Because a model appears in many pairs, the standard error is
+dyadic-robust (clustered on the union of control and treatment model ids) and the 95% CI
+is a t interval with G - 1 degrees of freedom, G = number of distinct models (see
+``src/stats/inference.py``). There is no covariate: the ceteris-paribus comparison is
+given by the construction of the pairs. No multiple-testing correction, bootstrap or
+robust/sample-sensitive classification.
+
+Config keys beyond the yaml (pass with +key=value): registry_path (local parquet instead
+of the Hub),
 metrics_dir (default results/compute_metrics), results_dir (default results/stat),
-same_pretrain_tasks (default true), density_log10 (default true). pretrain_dataset is compared as a
+same_pretrain_tasks (default true), same_paradigm (default true), density_log10 (default
+true). pretrain_dataset is compared as a
 set of corpora and pretrain_ft as an ordered sequence (see build_pairs).
-
-Three regression specifications are used:
-
-1. POOLED: metric ~ is_treatment + C(dataset) + C(arch_key)
-   - Tests if treatment affects target after controlling for dataset identity.
-   - If beta != 0 (p < 0.05), the effect is independent of which dataset.
-   - Equivalent to: "Does the treatment matter, regardless of evaluation dataset?"
-
-2. WITHIN: metric ~ is_treatment + C(arch_key)   [run per dataset]
-   - Same regression, estimated separately within each dataset.
-   - Tests if treatment effect holds within a given dataset.
-   - Equivalent to: "Does the treatment matter for CIFAR-10? For MNIST?"
-
-3. INTERACTION: metric ~ is_treatment * C(dataset) + C(dataset) + C(arch_key)
-   - Tests if treatment effect differs by dataset (interaction term).
-   - If beta_interaction != 0 (p < 0.05), the effect is dataset-dependent.
-   - Equivalent to: "Does the treatment effect depend on which dataset?"
-
-Inference (pooled and within): the same model appears in many pairs, so standard errors
-are clustered on the union of model ids (dyadic-robust), p-values and 95% CIs come from a
-wild cluster bootstrap-t (B = 9,999), and the (condition, metric) tests of each regression
-type are corrected with Benjamini-Hochberg. Each result is classified as ``robust``,
-``sample-sensitive`` or ``null`` by re-estimating on random subsets of pairs in which every
-model appears at most once (see ``src/stats/inference.py``). The interaction specification
-still reports HC3 standard errors (``inference`` column).
 
 Usage:
     uv run scripts/stat_analysis.py
 
-Output:
+Output (results_dir):
     - combined.parquet: raw per-model data with dataset column
-    - stat__{metric}__{stat_case}___pooled.parquet  (beta, se, p_value, p_bh, ci, status)
-    - stat__{metric}__{stat_case}___{dataset}.parquet    (within-dataset)
-    - stat__{metric}__{stat_case}___interaction.parquet
+    - stat__{metric}__raw___pooled.parquet: pooled effect per condition
+        (beta, se, ci_lower, ci_upper, p_value, n_pairs, n_models, control_std)
+    - stat__{metric}__raw__{dataset}.parquet: effect per dataset (same columns)
+    - latex_table___pooled.tex, obs_table.tex
 """
 
 import logging
@@ -54,17 +40,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import hydra
+import numpy as np
 import polars as pl
-import statsmodels.formula.api as smf
 from omegaconf import DictConfig
 
-from src.stats.inference import (
-    bh,
-    classify,
-    condition_rng,
-    infer_condition,
-    pair_frame,
-)
+from src.stats.inference import dyadic_mean, pair_frame
 
 logging.getLogger('httpx').setLevel(logging.WARNING)
 
@@ -187,7 +167,8 @@ def main(cfg: DictConfig) -> None:
 
     pairs_df = build_pairs(model_df)
     # Matching condition: control and treatment share the same set of pretrain_tasks
-    # (config key same_pretrain_tasks, default true; false gives the pairs without this condition).
+    # (config key same_pretrain_tasks, default true; false gives the pairs without this
+    # condition).
     if cfg.get('same_pretrain_tasks', True):
         tasks = model_df.select('model_name', 'pretrain_tasks')
         pairs_df = (
@@ -196,11 +177,33 @@ def main(cfg: DictConfig) -> None:
                 on='control_model',
             )
             .join(
-                tasks.rename({'model_name': 'treatment_model', 'pretrain_tasks': '_tt'}),
+                tasks.rename(
+                    {'model_name': 'treatment_model', 'pretrain_tasks': '_tt'}
+                ),
                 on='treatment_model',
             )
-            .filter(pl.col('_tc').list.sort().list.join('|') == pl.col('_tt').list.sort().list.join('|'))
+            .filter(
+                pl.col('_tc').list.sort().list.join('|')
+                == pl.col('_tt').list.sort().list.join('|')
+            )
             .drop('_tc', '_tt')
+        )
+    # Matching condition: control and treatment share the same learning paradigm
+    # (config key same_paradigm, default true; explicit, not only implied by
+    # pretrain_tasks).
+    if cfg.get('same_paradigm', True):
+        paradigm = model_df.select('model_name', 'paradigm')
+        pairs_df = (
+            pairs_df.join(
+                paradigm.rename({'model_name': 'control_model', 'paradigm': '_pc'}),
+                on='control_model',
+            )
+            .join(
+                paradigm.rename({'model_name': 'treatment_model', 'paradigm': '_pt'}),
+                on='treatment_model',
+            )
+            .filter(pl.col('_pc') == pl.col('_pt'))
+            .drop('_pc', '_pt')
         )
     # Attach architecture family from the registry using the control model.
     pairs_df = pairs_df.join(
@@ -219,8 +222,7 @@ def main(cfg: DictConfig) -> None:
     all_metrics = []
     for ds in datasets:
         metrics_path = (
-            metrics_dir
-            / f'{cfg.repo_id}__{cfg.prefix}{ds}__{split}_stat.parquet'
+            metrics_dir / f'{cfg.repo_id}__{cfg.prefix}{ds}__{split}_stat.parquet'
         )
         if not metrics_path.exists():
             print(f'  [WARN] Metrics not found for {ds}: {metrics_path}')
@@ -345,7 +347,8 @@ def main(cfg: DictConfig) -> None:
         return
 
     df = pl.DataFrame(all_results)
-    # Density is heavy-tailed: analysed on the log10 scale (config key density_log10, default true; false keeps the raw scale).
+    # Density is heavy-tailed: analysed on the log10 scale (config key density_log10,
+    # default true; false keeps the raw scale).
     if cfg.get('density_log10', True):
         df = df.with_columns(pl.col('density').log10())
 
@@ -376,11 +379,7 @@ def main(cfg: DictConfig) -> None:
             ],
         )
         outcomes.extend(probing_outcomes)
-    regression_types = cfg.get('regression_types', ['pooled'])
-    inference = dict(cfg.get('inference', {}))
-    run_stat_regression(
-        df, results_dir, outcomes, ['raw'], regression_types, inference=inference
-    )
+    run_stat_analysis(df, results_dir, outcomes)
     write_latex_table(results_dir, outcomes)
     write_obs_table(df, results_dir)
 
@@ -402,36 +401,46 @@ def build_pairs(model_df: pl.DataFrame) -> pl.DataFrame:
        control = smaller model, treatment = larger model
 
     Only considers ImageNet variants as pretrain datasets.
-    pretrain_dataset (a list) is compared as a SET of corpora via '_ds_key'; pretrain_ft (a list) as a SEQUENCE via '_ft_key'.
+    pretrain_dataset (a list) is compared as a SET of corpora via '_ds_key'; pretrain_ft
+    (a list) as a SEQUENCE via '_ft_key'.
     """
     rows = []
 
-    # pretrain_ft is an ORDERED LIST of fine-tuning datasets (null / empty = no fine-tuning).
-    # '_ft_key' = the whole chain as a string, used where the same fine-tuning is required.
+    # pretrain_ft is an ORDERED LIST of fine-tuning datasets (null / empty = no
+    # fine-tuning).
+    # '_ft_key' = the whole chain as a string, used where the same fine-tuning is
+    # required.
     model_df = model_df.with_columns(
         pl.when(pl.col('pretrain_ft').list.len() > 0)
         .then(pl.col('pretrain_ft').list.join(' > '))
         .otherwise(None)
         .alias('_ft_key')
     )
-    # pretrain_dataset is a LIST of pretraining corpora, treated as a SET: '_ds_key' = the sorted elements joined
-    # (the order of the pretraining corpora has no meaning; pretrain_ft, in contrast, is a SEQUENCE: '_ft_key' keeps its order).
-    model_df = model_df.with_columns(pl.col('pretrain_dataset').list.sort().list.join(' + ').alias('_ds_key'))
+    # pretrain_dataset is a LIST of pretraining corpora, treated as a SET: '_ds_key' =
+    # the sorted elements joined
+    # (the order of the pretraining corpora has no meaning; pretrain_ft, in contrast, is
+    # a SEQUENCE: '_ft_key' keeps its order).
+    model_df = model_df.with_columns(
+        pl.col('pretrain_dataset').list.sort().list.join(' + ').alias('_ds_key')
+    )
 
     # ImageNet variants only: every corpus of the pretraining is an ImageNet variant
     imagenet_df = model_df.filter(
-        pl.col('pretrain_dataset').list.eval(pl.element().is_in(IMAGENET_VARIANTS)).list.all()
+        pl.col('pretrain_dataset')
+        .list.eval(pl.element().is_in(IMAGENET_VARIANTS))
+        .list.all()
     )
 
     no_ft = imagenet_df.filter(pl.col('_ft_key').is_null())
-    # Fine-tuned treatments of Specialization / Transfer Learning must come from a pretraining on a
-    # LARGER ImageNet variant than IN-1K (IN-12K / 21K / 22K ...) and be fine-tuned to IN-1K
+    # Fine-tuned treatments of Specialization / Transfer Learning must come from a
+    # pretraining on a
+    # LARGER ImageNet variant than IN-1K (IN-12K / 21K / 22K ...) and be fine-tuned to
+    # IN-1K
     # (IN-1K in the fine-tuning chain); IN-1K -> IN-1K models are excluded.
     ft_to_1k = imagenet_df.filter(
         pl.col('pretrain_ft').list.contains('ImageNet-1K')
         & (pl.col('_ds_key') != 'ImageNet-1K')
     )
-
 
     # 1. DATASET CHANGE: same (arch_key, aug), both no ft, different ds
     #    treatment = smaller/easier dataset, control = larger/harder dataset
@@ -486,9 +495,7 @@ def build_pairs(model_df: pl.DataFrame) -> pl.DataFrame:
             no_ft_filtered = no_ft.filter(pl.col('pretrain_aug') == aug_val)
             ft_filtered = ft_to_1k.filter(pl.col('pretrain_aug') == aug_val)
 
-        pairs_all = ft_filtered.select(
-            ['arch_key', 'model_name', '_ds_key']
-        ).join(
+        pairs_all = ft_filtered.select(['arch_key', 'model_name', '_ds_key']).join(
             no_ft_filtered.select(['arch_key', 'model_name', '_ds_key']),
             on=['arch_key', '_ds_key'],
             suffix='_ctrl',
@@ -544,9 +551,7 @@ def build_pairs(model_df: pl.DataFrame) -> pl.DataFrame:
 
     # 4. AUGMENTATION: control=no aug, treatment=with aug
     all_with_aug = imagenet_df.filter(pl.col('pretrain_aug').is_not_null())
-    aug_combos = all_with_aug.group_by(
-        ['arch_key', '_ds_key', '_ft_key']
-    ).agg(
+    aug_combos = all_with_aug.group_by(['arch_key', '_ds_key', '_ft_key']).agg(
         pl.col('model_name').alias('aug_models'),
     )
     no_aug_models = imagenet_df.filter(pl.col('pretrain_aug').is_null())
@@ -622,7 +627,11 @@ def _build_model_scale_pairs(imagenet_df: pl.DataFrame) -> list[dict]:
         if len(family_df) == 0:
             continue
 
-        group_cols = ['_ds_key', 'pretrain_aug', '_ft_key']  # _ds_key: set of pretraining corpora (see build_pairs)
+        group_cols = [
+            '_ds_key',
+            'pretrain_aug',
+            '_ft_key',
+        ]  # _ds_key: set of pretraining corpora (see build_pairs)
         grouped = family_df.group_by(group_cols).agg(
             pl.col('model_name').alias('models'),
             pl.col('size').alias('sizes'),
@@ -665,268 +674,69 @@ def _build_model_scale_pairs(imagenet_df: pl.DataFrame) -> list[dict]:
     return rows
 
 
-def run_stat_regression(
-    metrics_df: pl.DataFrame,
-    results_dir: Path,
-    outcomes: list,
-    stat_cases: list | None = None,
-    regression_types: list | None = None,
-    inference: dict | None = None,
+def run_stat_analysis(
+    metrics_df: pl.DataFrame, results_dir: Path, outcomes: list[str]
 ) -> None:
-    """Run regression on computed metrics for each analysis case.
+    """Paired-difference effects (per dataset and pooled) with dyadic standard errors.
 
-    Parameters
-    ----------
-    metrics_df : raw per-model DataFrame with all stat_cases and a `dataset` column,
-        rows ordered as (control, treatment) pairs
-    results_dir : directory for output parquets
-    outcomes : list of metric column names to regress
-    stat_cases : list of stat_cases to process (e.g., ['raw', 'proto_no_prewhiten']).
-        If None, uses all stat_cases present in metrics_df.
-    regression_types : list of regression modes to run.
-        'pooled'   -> metric ~ is_treatment + C(dataset) + C(arch_family)
-        'within'   -> same regression per dataset slice
-        'interaction' -> metric ~ is_treatment * C(dataset) + C(dataset) + C(arch_family)
-        If None, defaults to ['pooled'].
-    inference : options of the clustered inference (pooled / within):
-        n_boot (9999), n_subsamples (200), seed (0), alpha (0.05).
-
-    Regressions are run on raw (unstandardized) metric values.  A pooled
-    control-group standard deviation is computed per metric and saved alongside
-    the coefficients so the plot can rescale β for cross-metric comparability
-    without altering p-values.
+    ``metrics_df`` is the long frame of ``main`` (rows ordered as control, treatment).
+    A control-group standard deviation per metric (across conditions and datasets) is
+    saved with the results so the plot can rescale beta across metrics.
     """
-    if stat_cases is None:
-        stat_cases = metrics_df['stat_case'].unique().to_list()
-    if regression_types is None:
-        regression_types = ['pooled']
-
-    FORMULA_SUFFIXES = {
-        'pooled': ' + C(dataset) + C(arch_family)',
-        'interaction': ' * C(dataset) + C(arch_family)',
+    df = metrics_df.filter(pl.col('stat_case') == 'raw')
+    present = [o for o in outcomes if o in df.columns]
+    if df.select(present).null_count().sum_horizontal().item() > 0:
+        raise ValueError('null metric values: the analysis needs complete pairs')
+    control_std = {
+        o: float(df.filter(pl.col('is_treatment') == 0)[o].std()) for o in present
     }
+    pairs = pair_frame(df, present)
+    datasets = sorted(pairs['dataset'].unique().to_list())
 
-    for case in stat_cases:
-        print(f'\n[REGRESSION] Stat case: {case}')
-
-        df_case = metrics_df.filter(pl.col('stat_case') == case)
-        if len(df_case) == 0:
-            print(f'  [WARN] No data for stat_case {case}, skipping')
-            continue
-
-        present = [o for o in outcomes if o in df_case.columns]
-
-        # Pooled control std across all analysis_types and datasets — single
-        # scale factor per metric used by the plot for cross-metric comparability.
-        control_std = {
-            o: float(df_case.filter(pl.col('is_treatment') == 0)[o].drop_nulls().std())
-            for o in present
-        }
-
-        clustered = [r for r in regression_types if r in ('pooled', 'within')]
-        if clustered:
-            _run_clustered_inference(
-                df_case, present, results_dir, case, clustered, control_std, inference
-            )
-
-        if 'interaction' in regression_types:
-            for outcome in present:
-                _run_stat_for_outcome(
-                    df_case,
-                    outcome,
-                    results_dir,
-                    case,
-                    'interaction',
-                    FORMULA_SUFFIXES['interaction'],
-                    pooled_control_std=control_std[outcome],
-                )
-
-    print(f'\n[COMPLETE] Regression results saved to {results_dir}')
-
-
-def _run_clustered_inference(
-    df_case: pl.DataFrame,
-    outcomes: list[str],
-    results_dir: Path,
-    stat_case: str,
-    reg_types: list[str],
-    control_std: dict[str, float],
-    inference: dict | None = None,
-) -> None:
-    """Model-union clustered inference for the pooled and within regressions.
-
-    One call estimates every (condition, metric) of a regression slice so that the
-    Benjamini-Hochberg correction runs over all of its tests, then writes one parquet
-    per metric with the file naming used by the plots.
-    """
-    opts = {'n_boot': 9999, 'n_subsamples': 200, 'seed': 0, 'alpha': 0.05}
-    opts.update(inference or {})
-
-    if df_case.select(outcomes).null_count().sum_horizontal().item() > 0:
-        raise ValueError('null metric values: clustered inference needs complete pairs')
-
-    slices: list[tuple[str, str | None, pl.DataFrame]] = []
-    if 'pooled' in reg_types:
-        slices.append(('pooled', None, df_case))
-    if 'within' in reg_types:
-        for ds in sorted(df_case['dataset'].unique().to_list()):
-            slices.append(('within', ds, df_case.filter(pl.col('dataset') == ds)))
-
-    for reg_type, dataset, frame in slices:
-        label = reg_type if dataset is None else f'{reg_type}/{dataset}'
-        print(f'  [{label}] model-union clustering, wild bootstrap B={opts["n_boot"]}')
-        pairs = pair_frame(frame, outcomes)
-        rows = []
-        for analysis_type in frame['analysis_type'].unique(maintain_order=True):
-            sub = pairs.filter(pl.col('analysis_type') == analysis_type)
+    for outcome in present:
+        d = pairs.with_columns((pl.col(f'{outcome}__trt') - pl.col(outcome)).alias('d'))
+        tables: dict[str, list[dict]] = {'pooled': [], **{ds: [] for ds in datasets}}
+        for cond in pairs['analysis_type'].unique(maintain_order=True):
+            sub = d.filter(pl.col('analysis_type') == cond)
             if len(sub) < 2:
                 continue
-            rng = condition_rng(opts['seed'], reg_type, dataset or 'all', analysis_type)
-            for r in infer_condition(
-                sub, outcomes, rng, opts['n_boot'], opts['n_subsamples']
-            ):
-                rows.append(
-                    {
-                        'analysis_type': analysis_type,
-                        'stat_case': stat_case,
-                        'regression_type': reg_type,
-                        **r,
-                        'control_std': control_std[r['outcome']],
-                        'term': 'is_treatment',
-                        'inference': 'model_union_wcb',
-                        **({'dataset': dataset} if dataset else {}),
-                    }
-                )
-        if not rows:
-            continue
-        res = pl.DataFrame(rows)
-        p_bh = bh(res['p_value'].to_numpy())
-        status = classify(
-            p_bh,
-            res['beta'].to_numpy(),
-            res['sub_beta'].to_numpy(),
-            res['sub_p_median'].to_numpy(),
-            res['sub_share_sig'].to_numpy(),
-            opts['alpha'],
-        )
-        res = res.with_columns(pl.Series('p_bh', p_bh), pl.Series('status', status))
-
-        tag = f'__{dataset}' if dataset else f'___{reg_type}'
-        for outcome in outcomes:
-            part = res.filter(pl.col('outcome') == outcome)
-            if len(part):
-                path = results_dir / f'stat__{outcome}__{stat_case}{tag}.parquet'
-                part.write_parquet(path)
-                print(f'  Saved: {path.name}')
-
-
-def _run_stat_for_outcome(
-    metrics_df: pl.DataFrame,
-    outcome: str,
-    results_dir: Path,
-    stat_case: str,
-    reg_type: str,
-    formula_suffix: str,
-    *,
-    pooled_control_std: float,
-    dataset: str | None = None,
-) -> None:
-    """Run regression for a specific outcome variable on raw (unstandardized) values.
-
-    Parameters
-    ----------
-    metrics_df : DataFrame slice to regress (all data or single-dataset slice)
-    outcome : metric column name
-    results_dir : output directory
-    stat_case : stat_case label for output filename
-    reg_type : one of 'pooled', 'within', 'interaction'
-    formula_suffix : RHS terms appended after 'is_treatment'
-    pooled_control_std : pooled control-group SD of this metric (across all
-        analysis_types and datasets). Saved in results so the plot can rescale
-        β for cross-metric comparability without changing p-values.
-    dataset : for 'within' mode, the dataset name (used in filename)
-    """
-    results = []
-    analysis_types = metrics_df['analysis_type'].unique().to_list()
-
-    for analysis_type in analysis_types:
-        subset_pl = metrics_df.filter(pl.col('analysis_type') == analysis_type)
-        if len(subset_pl) < 2:
-            continue
-
-        subset = subset_pl.drop_nulls(subset=[outcome]).to_pandas()
-        if len(subset) < 2:
-            continue
-
-        try:
-            formula = f'{outcome} ~ is_treatment{formula_suffix}'
-            m = smf.ols(formula, data=subset).fit(cov_type='HC3')
-
-            for term in [
-                'is_treatment',
-                'is_treatment:C(dataset)',
-                'is_treatment:C(dataset)[T.',
-            ]:
-                if term in m.params.index:
-                    beta = m.params[term]
-                    se = m.bse[term]
-                    t_stat = m.tvalues[term]
-                    p_value = m.pvalues[term]
-                    conf_int = m.conf_int()
-                    ci_lower = float(conf_int.loc[term, 0])
-                    ci_upper = float(conf_int.loc[term, 1])
-                    interaction_label = term
-                    break
-            else:
+            # per dataset
+            for ds in datasets:
+                s = sub.filter(pl.col('dataset') == ds)
+                if len(s) >= 2:
+                    tables[ds].append(_effect_row(s, cond, outcome, control_std, ds))
+            # pooled: mean over the datasets of the pair-level difference
+            pooled = sub.group_by(['ctrl_model', 'trt_model']).agg(pl.col('d').mean())
+            tables['pooled'].append(
+                _effect_row(pooled, cond, outcome, control_std, None)
+            )
+        for name, rows in tables.items():
+            if not rows:
                 continue
-
-            row = {
-                'analysis_type': analysis_type,
-                'stat_case': stat_case,
-                'outcome': outcome,
-                'regression_type': reg_type,
-                'beta': beta,
-                'se': se,
-                't_stat': t_stat,
-                'p_value': p_value,
-                'ci_lower': ci_lower,
-                'ci_upper': ci_upper,
-                'r_squared': m.rsquared,
-                'n_obs': int(m.nobs),
-                'df_resid': m.df_resid,
-                'control_std': pooled_control_std,
-                'term': interaction_label,
-                'inference': 'HC3',
-            }
-
-            if reg_type == 'within' and dataset is not None:
-                row['dataset'] = dataset
-
-            results.append(row)
-        except Exception as e:
-            print(f'[WARN] stat failed for {analysis_type}/{stat_case}/{outcome}: {e}')
-
-    if results:
-        df_out = pl.DataFrame(results)
-        if dataset:
-            tag = f'__{dataset}'
-        elif reg_type == 'within':
-            tag = ''
-        else:
-            tag = f'___{reg_type}'
-        output_path = results_dir / f'stat__{outcome}__{stat_case}{tag}.parquet'
-        df_out.write_parquet(output_path)
-        print(f'  Saved: {output_path.name}')
+            tag = '___pooled' if name == 'pooled' else f'__{name}'
+            path = results_dir / f'stat__{outcome}__raw{tag}.parquet'
+            pl.DataFrame(rows).write_parquet(path)
+            print(f'  Saved: {path.name}')
+    print(f'\n[COMPLETE] Results saved to {results_dir}')
 
 
-def _stars(p: float) -> str:
-    if p < 0.01:
-        return r'^{***}'
-    if p < 0.05:
-        return r'^{**}'
-    if p < 0.10:
-        return r'^{*}'
-    return ''
+def _effect_row(
+    s: pl.DataFrame, cond: str, outcome: str, control_std: dict, dataset: str | None
+) -> dict:
+    est = dyadic_mean(
+        s['d'].to_numpy(), s['ctrl_model'].to_numpy(), s['trt_model'].to_numpy()
+    )
+    return {
+        'analysis_type': cond,
+        'stat_case': 'raw',
+        'outcome': outcome,
+        'regression_type': 'pooled' if dataset is None else 'within',
+        **est,
+        'control_std': control_std[outcome],
+        'term': 'mean_paired_difference',
+        'inference': 'dyadic_t',
+        **({'dataset': dataset} if dataset else {}),
+    }
 
 
 def write_latex_table(
@@ -934,14 +744,9 @@ def write_latex_table(
     outcomes: list[str],
     regression_type: str = 'pooled',
 ) -> None:
-    """Write a single LaTeX table of unstandardized regression coefficients.
+    """LaTeX table of the pooled effects: beta (units of the metric) and its 95% CI.
 
-    Reads the pooled results written by :func:`run_stat_regression`, so that β is in
-    the original metric units and significance follows the primary inference (model-union
-    clustering, wild bootstrap, Benjamini-Hochberg).  One row per metric; each cell shows
-    β with significance stars and the BH-adjusted p-value in parentheses in a smaller
-    font on the same line; a dagger marks sample-sensitive results.  The table is wrapped
-    in \\resizebox so it always fits the text width.
+    One row per metric, one column per condition; bold when the CI excludes 0.
     """
     from src.visualizations.statistical import (
         ANALYSIS_LABELS,
@@ -953,98 +758,64 @@ def write_latex_table(
 
     reg = load_regression_results(results_dir)
     if reg.is_empty():
-        print('[WARN] No regression results found; skipping LaTeX table.')
+        print('[WARN] No results found; skipping LaTeX table.')
         return
     reg = reg.filter(
         (pl.col('regression_type') == regression_type)
-        & (pl.col('stat_case_parsed') == 'raw')
         & pl.col('metric').is_in(outcomes)
     )
-    if reg.is_empty() or 'p_bh' not in reg.columns:
-        print('[WARN] No clustered regression results for LaTeX table.')
-        return
-
-    # (analysis_type, metric) -> (beta, p_bh, status)
     lookup = {
-        (r['analysis_type'], r['metric']): (
-            float(r['beta']),
-            float(r['p_bh']),
-            r['status'],
-        )
+        (r['analysis_type'], r['metric']): (r['beta'], r['ci_lower'], r['ci_upper'])
         for r in reg.iter_rows(named=True)
     }
     present_analyses = [a for a in ANALYSIS_ORDER if any(k[0] == a for k in lookup)]
     present_metrics = {k[1] for k in lookup}
-
-    n_cols = len(present_analyses)
-    n_total = n_cols + 1
-    col_spec = 'l' + 'r' * n_cols
+    n_total = len(present_analyses) + 1
     col_headers = ' & '.join(ANALYSIS_LABELS.get(a, a) for a in present_analyses)
 
     lines: list[str] = [
         r'\begin{table}[htbp]',
         r'\centering',
-        r'\caption{Pooled OLS regression coefficients $\beta$ for embedding geometry '
-        r'and linear probing metrics across five pretraining conditions. '
-        r'Each $\beta$ is the estimated treatment effect in original '
-        r'metric units, from \textit{metric} $\sim$ '
-        r'\textit{is\_treatment} $+$ \texttt{C(dataset)} $+$ '
-        r'\texttt{C(arch\_family)}. '
-        r'Standard errors are clustered on the union of control and treatment model ids; '
-        r'$p$-values come from a wild cluster bootstrap-$t$ ($B=9{,}999$) and are '
-        r'Benjamini--Hochberg adjusted over all tests (shown in parentheses; stars '
-        r'refer to the adjusted values). $\dagger$: significant, but not in subsamples '
-        r'in which each model appears at most once. '
-        r'Metrics are grouped by category; '
-        r'conditions are defined in Table~\ref{tab:conditions}.}',
+        (
+            r'\caption{Mean paired difference $\hat\beta$ (treatment $-$ control) '
+            r'in the original units of each metric, pooled over the evaluation '
+            r'datasets, with 95\% confidence interval in brackets. Standard errors '
+            r'are clustered on the union of control and treatment model ids. Bold: '
+            r'the interval excludes 0.}'
+        ),
         r'\label{tab:regression_results}',
         r'\resizebox{\linewidth}{!}{%',
-        r'\begin{tabular}{' + col_spec + r'}',
+        r'\begin{tabular}{l' + 'r' * len(present_analyses) + r'}',
         r'\toprule',
         f' & {col_headers} \\\\',
         r'\midrule',
     ]
-
     for group_name, group_metrics in METRIC_GROUPS.items():
         group_outcomes = [
             m for m in group_metrics if m in outcomes and m in present_metrics
         ]
         if not group_outcomes:
             continue
-
         lines.append(
             r'\multicolumn{' + str(n_total) + r'}{l}{\textit{' + group_name + r'}} \\'
         )
-
         for metric in group_outcomes:
-            metric_label = METRIC_LABELS.get(metric, metric)
-            cells: list[str] = []
+            cells = []
             for analysis in present_analyses:
                 entry = lookup.get((analysis, metric))
-                if entry is not None:
-                    beta, p, status = entry
-                    dagger = r'^{\dagger}' if status == 'sample-sensitive' else ''
-                    cells.append(
-                        f'${{\\textstyle {beta:.3f}{_stars(p)}{dagger}}}$ '
-                        f'{{\\scriptsize $({p:.3f})$}}'
-                    )
-                else:
+                if entry is None:
                     cells.append('---')
-
-            lines.append(f'{metric_label} & {" & ".join(cells)} \\\\')
-
+                    continue
+                beta, lo, hi = entry
+                b = f'{beta:.3f}'
+                if np.sign(lo) == np.sign(hi):
+                    b = r'\mathbf{' + b + '}'
+                cells.append(f'${b}$ {{\\scriptsize $[{lo:.3f}, {hi:.3f}]$}}')
+            lines.append(
+                f'{METRIC_LABELS.get(metric, metric)} & {" & ".join(cells)} \\\\'
+            )
         lines.append(r'\addlinespace[2pt]')
-
-    lines += [
-        r'\bottomrule',
-        r'\multicolumn{'
-        + str(n_total)
-        + r'}{l}{\footnotesize $^{***}p_{BH}<0.01$; $^{**}p_{BH}<0.05$; '
-        r'$^{*}p_{BH}<0.10$} \\',
-        r'\end{tabular}',
-        r'}',  # close \resizebox
-        r'\end{table}',
-    ]
+    lines += [r'\bottomrule', r'\end{tabular}', r'}', r'\end{table}']
 
     output_path = results_dir / f'latex_table___{regression_type}.tex'
     output_path.write_text('\n'.join(lines))
@@ -1087,8 +858,10 @@ def write_obs_table(
     lines: list[str] = [
         r'\begin{table}[htbp]',
         r'\centering',
-        r'\caption{Number of matched pairs per pretraining '
-        r'condition and evaluation dataset.}',
+        (
+            r'\caption{Number of matched pairs per pretraining '
+            r'condition and evaluation dataset.}'
+        ),
         r'\label{tab:obs_counts}',
         r'\begin{tabular}{' + col_spec + r'}',
         r'\toprule',
